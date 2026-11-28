@@ -1,12 +1,16 @@
 "use client";
 
 import Flag from "@mui/icons-material/Flag";
+import MoreVert from "@mui/icons-material/MoreVert";
 import {
   Avatar,
-  Badge,
   Chip,
   IconButton,
   Container,
+  ListItemIcon,
+  ListItemText,
+  Menu,
+  MenuItem,
   Paper,
   Stack,
   Table,
@@ -79,7 +83,14 @@ export default function UsersList({
   const [grants, setGrants] = useState(initialGrants);
   const [flagsUser, setFlagsUser] = useState<AdminUser | null>(null);
   const [flagsError, setFlagsError] = useState<string | null>(null);
+  // The row whose actions menu is open, and the button it hangs from.
+  const [menu, setMenu] = useState<{
+    anchor: HTMLElement;
+    user: AdminUser;
+  } | null>(null);
   const [, startSaving] = useTransition();
+
+  const menuGrantCount = menu ? (grants[menu.user.uid] ?? []).length : 0;
 
   const closeFlags = () => {
     setFlagsUser(null);
@@ -241,18 +252,17 @@ export default function UsersList({
                   </Typography>
                 </TableCell>
                 <TableCell align="right">
-                  <Tooltip title="Feature flags">
+                  <Tooltip title="Actions">
                     <IconButton
                       size="small"
-                      aria-label={`Feature flags for ${u.email ?? u.uid}`}
-                      onClick={() => setFlagsUser(u)}
+                      aria-label={`Actions for ${u.email ?? u.uid}`}
+                      aria-haspopup="menu"
+                      aria-expanded={menu?.user.uid === u.uid}
+                      onClick={(e) =>
+                        setMenu({ anchor: e.currentTarget, user: u })
+                      }
                     >
-                      <Badge
-                        badgeContent={(grants[u.uid] ?? []).length}
-                        color="primary"
-                      >
-                        <Flag fontSize="small" />
-                      </Badge>
+                      <MoreVert fontSize="small" />
                     </IconButton>
                   </Tooltip>
                 </TableCell>
@@ -275,6 +285,33 @@ export default function UsersList({
           </TableBody>
         </Table>
       </TableContainer>
+
+      <Menu
+        anchorEl={menu?.anchor}
+        open={menu !== null}
+        onClose={() => setMenu(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+      >
+        <MenuItem
+          onClick={() => {
+            if (menu) setFlagsUser(menu.user);
+            setMenu(null);
+          }}
+        >
+          <ListItemIcon>
+            <Flag fontSize="small" />
+          </ListItemIcon>
+          <ListItemText
+            primary="Edit feature flags"
+            secondary={
+              menuGrantCount > 0
+                ? `${menuGrantCount} granted to this user`
+                : undefined
+            }
+          />
+        </MenuItem>
+      </Menu>
 
       <UserFlagsDialog
         user={flagsUser}
