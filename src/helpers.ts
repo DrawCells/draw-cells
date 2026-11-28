@@ -200,13 +200,11 @@ export async function renderFrameToDataUrl(
   );
 }
 
-// Frame thumbnails (the frames sidebar, the home page cards): 800px wide
-// JPEG, around 30-50 KB, where a full-size PNG at pixelRatio 2 was several
-// hundred. 800px covers the 233px sidebar thumbnail on high-density screens
-// with room to spare; frames have a white backdrop, so JPEG loses no
-// transparency. Keep in step with scripts/slimPresentations.ts.
+// Frame thumbnails, for the frames sidebar. They're never saved or sent
+// anywhere (see useAutosave), so they're tuned for looks: PNG, so text has no
+// compression artifacts, 800px wide to stay sharp at the sidebar's 233px on
+// high-density screens.
 export const THUMBNAIL_WIDTH = 800;
-const THUMBNAIL_QUALITY = 0.85;
 
 export function renderFrameThumbnail(
   sprites: Sprite[],
@@ -218,15 +216,50 @@ export function renderFrameThumbnail(
     // draw straight at a small scale renders text at a tiny font size, which
     // comes out jagged.
     const source = stage.toCanvas({ pixelRatio: (2 * THUMBNAIL_WIDTH) / size.width });
-    const thumb = document.createElement("canvas");
-    thumb.width = THUMBNAIL_WIDTH;
-    thumb.height = Math.round((THUMBNAIL_WIDTH * size.height) / size.width);
-    const ctx = thumb.getContext("2d")!;
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(source, 0, 0, thumb.width, thumb.height);
-    return thumb.toDataURL("image/jpeg", THUMBNAIL_QUALITY);
+    return downscaleToDataUrl(source, THUMBNAIL_WIDTH, "image/png");
   });
+}
+
+// The presentation preview: the home page card image, saved with the
+// presentation as preview_image. Made from the first frame's thumbnail and
+// tuned for size, since the home page loads one per presentation: 640px wide
+// JPEG, about 20-30 KB, for cards up to ~450px wide. Frames have a white
+// backdrop, so JPEG loses no transparency. Keep in step with
+// scripts/slimPresentations.ts.
+export const PRESENTATION_PREVIEW_WIDTH = 640;
+const PRESENTATION_PREVIEW_QUALITY = 0.8;
+
+export async function presentationPreviewFrom(
+  frameThumbnail: string,
+): Promise<string> {
+  const img = new window.Image();
+  img.src = frameThumbnail;
+  await img.decode();
+  return downscaleToDataUrl(
+    img,
+    PRESENTATION_PREVIEW_WIDTH,
+    "image/jpeg",
+    PRESENTATION_PREVIEW_QUALITY,
+  );
+}
+
+function downscaleToDataUrl(
+  source: HTMLCanvasElement | HTMLImageElement,
+  width: number,
+  mimeType: string,
+  quality?: number,
+): string {
+  const isImage = source instanceof HTMLImageElement;
+  const sourceWidth = isImage ? source.naturalWidth : source.width;
+  const sourceHeight = isImage ? source.naturalHeight : source.height;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.min(width, sourceWidth);
+  canvas.height = Math.round((canvas.width * sourceHeight) / sourceWidth);
+  const ctx = canvas.getContext("2d")!;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL(mimeType, quality);
 }
 
 export function getRndInteger(min: number, max: number): number {

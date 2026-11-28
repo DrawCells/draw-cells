@@ -1,10 +1,10 @@
 /**
- * One-off: shrinks stored presentations now that thumbnails are small and
- * aren't saved with the frames.
+ * One-off: shrinks stored presentations now that frame thumbnails aren't
+ * saved with the frames and the presentation preview is small.
  *
  * - Removes `preview` from every frame in `frames`. The editor rebuilds frame
  *   thumbnails on load, and these base64 PNGs were ~99% of the column.
- * - Re-encodes `preview_image` (the home page thumbnail) as an 800px-wide
+ * - Re-encodes `preview_image` (the home page thumbnail) as a 640px-wide
  *   JPEG, matching what the editor now saves.
  *
  *   npm run slim:presentations            # dry run: report only
@@ -21,9 +21,9 @@ import sharp from "sharp";
 
 dotenv.config({ path: ".env.local" });
 
-// Keep in step with THUMBNAIL_WIDTH and THUMBNAIL_QUALITY in src/helpers.ts.
-const THUMBNAIL_WIDTH = 800;
-const JPEG_QUALITY = 85;
+// Keep in step with PRESENTATION_PREVIEW_WIDTH and _QUALITY in src/helpers.ts.
+const THUMBNAIL_WIDTH = 640;
+const JPEG_QUALITY = 80;
 
 const apply = process.argv.includes("--apply");
 
