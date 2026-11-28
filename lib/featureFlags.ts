@@ -9,36 +9,45 @@ import {
 import { isAdminEmail } from "./auth";
 import { supabaseAdmin } from "./supabaseAdmin";
 
-// The table is a handful of rows; read it once per request.
+type FlagUser = { uid: string; email: string | null } | null;
+
+// Both reads are tiny; do each once per request.
 const loadFlagRows = cache(async (): Promise<FlagRow[]> => {
   const { data, error } = await supabaseAdmin
     .from("feature_flags")
-    .select("key, enabled, admins, allowed_emails");
+    .select("key, enabled, admins");
   if (error) throw error;
   return (data ?? []) as FlagRow[];
 });
 
+const loadUserFlagKeys = cache(async (uid: string): Promise<string[]> => {
+  const { data, error } = await supabaseAdmin
+    .from("feature_flag_users")
+    .select("flag_key")
+    .eq("user_id", uid);
+  if (error) throw error;
+  return (data ?? []).map((r) => r.flag_key as string);
+});
+
 // Flags as they apply to this user (null when signed out). Fails closed: if
-// the table can't be read, every flag is off, so an unreleased feature never
+// the tables can't be read, every flag is off, so an unreleased feature never
 // leaks because the database hiccuped.
-export async function getFeatureFlags(
-  user: { email: string | null } | null,
-): Promise<FeatureFlags> {
-  let rows: FlagRow[];
+export async function getFeatureFlags(user: FlagUser): Promise<FeatureFlags> {
   try {
-    rows = await loadFlagRows();
+    const [rows, userFlagKeys] = await Promise.all([
+      loadFlagRows(),
+      user ? loadUserFlagKeys(user.uid) : Promise.resolve([]),
+    ]);
+    return evaluateFlags(rows, userFlagKeys, isAdminEmail(user?.email));
   } catch (error) {
     console.error("Feature flags unavailable; treating all as off", error);
     return ALL_FLAGS_OFF;
   }
-
-  const email = user?.email ?? null;
-  return evaluateFlags(rows, email, isAdminEmail(email));
 }
 
 export async function isFeatureEnabled(
   flag: FeatureFlag,
-  user: { email: string | null } | null,
+  user: FlagUser,
 ): Promise<boolean> {
   return (await getFeatureFlags(user))[flag];
 }

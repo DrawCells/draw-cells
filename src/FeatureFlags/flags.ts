@@ -1,16 +1,18 @@
 // Every flag the app knows about. A key here with no row in feature_flags is
-// off, so adding a flag is: add it here, then insert its row in each project
-// (see the feature_flags migration).
+// off; /admin/flags lists these and creates the row on first change.
 export const FEATURE_FLAGS = ["ai_agent"] as const;
 export type FeatureFlag = (typeof FEATURE_FLAGS)[number];
 export type FeatureFlags = Record<FeatureFlag, boolean>;
+
+export function isFeatureFlag(key: string): key is FeatureFlag {
+  return (FEATURE_FLAGS as readonly string[]).includes(key);
+}
 
 // A row of public.feature_flags, as read by lib/featureFlags.ts.
 export interface FlagRow {
   key: string;
   enabled: boolean;
   admins: boolean;
-  allowed_emails: string[];
 }
 
 export const ALL_FLAGS_OFF = Object.fromEntries(
@@ -18,25 +20,24 @@ export const ALL_FLAGS_OFF = Object.fromEntries(
 ) as FeatureFlags;
 
 // A flag is on when it's enabled for everyone, when it's on for admins and
-// this user is one, or when this user's email is allow-listed. No row, or no
-// signed-in user (for anything but enabled), means off.
+// this user is one, or when it's been granted to this user individually
+// (userFlagKeys: the flag keys in feature_flag_users for them). No row means
+// off.
 export function evaluateFlags(
   rows: FlagRow[],
-  email: string | null,
+  userFlagKeys: readonly string[],
   isAdmin: boolean,
 ): FeatureFlags {
   const byKey = new Map(rows.map((r) => [r.key, r]));
-  const lower = email?.trim().toLowerCase() ?? null;
+  const granted = new Set(userFlagKeys);
 
-  const isOn = (row: FlagRow | undefined): boolean => {
+  const isOn = (key: FeatureFlag): boolean => {
+    const row = byKey.get(key);
     if (!row) return false;
-    if (row.enabled) return true;
-    if (!lower) return false;
-    if (row.admins && isAdmin) return true;
-    return row.allowed_emails.some((e) => e.trim().toLowerCase() === lower);
+    return row.enabled || (row.admins && isAdmin) || granted.has(key);
   };
 
   return Object.fromEntries(
-    FEATURE_FLAGS.map((f) => [f, isOn(byKey.get(f))]),
+    FEATURE_FLAGS.map((f) => [f, isOn(f)]),
   ) as FeatureFlags;
 }

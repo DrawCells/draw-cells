@@ -1,32 +1,50 @@
 -- ---------------------------------------------------------------------------
--- Feature flags, one row per flag. Each environment is its own Supabase
--- project, so staging and prod hold independent values: flip a flag in that
--- project's table editor, no redeploy needed.
+-- Feature flags. Each environment is its own Supabase project, so staging and
+-- prod hold independent values. Managed from /admin/flags (or the table
+-- editor); no redeploy needed.
 --
 -- A flag is on for a user when any of these holds:
---   enabled         on for everyone
---   admins          on for ADMIN_EMAILS (evaluated in lib/featureFlags.ts, since
---                   the admin list lives in the environment, not the database)
---   allowed_emails  on for these users (beta testers)
+--   feature_flags.enabled   on for everyone
+--   feature_flags.admins    on for ADMIN_EMAILS (evaluated in lib/featureFlags.ts,
+--                           since the admin list lives in the environment)
+--   feature_flag_users      on for that individual user
 --
--- A flag with no row is off. Read server-side only, via the service role.
+-- A flag with no row is off. Both tables are server-only (service role).
 -- ---------------------------------------------------------------------------
 create table if not exists public.feature_flags (
-  key             text        primary key,
-  description     text        not null default '',
-  enabled         boolean     not null default false,
-  admins          boolean     not null default false,
-  allowed_emails  text[]      not null default '{}',
-  updated_at      timestamptz not null default now()
+  key          text        primary key,
+  description  text        not null default '',
+  enabled      boolean     not null default false,
+  admins       boolean     not null default false,
+  updated_at   timestamptz not null default now()
 );
 
+-- Per-user grants: one row per (flag, user). Deleting a user or a flag removes
+-- their rows.
+create table if not exists public.feature_flag_users (
+  flag_key    text        not null references public.feature_flags (key)
+                            on update cascade on delete cascade,
+  user_id     uuid        not null references auth.users (id) on delete cascade,
+  created_at  timestamptz not null default now(),
+  -- The admin who granted it.
+  created_by  uuid        references auth.users (id) on delete set null,
+  primary key (flag_key, user_id)
+);
+
+-- Flags are evaluated per request for the signed-in user.
+create index if not exists feature_flag_users_user_id_idx
+  on public.feature_flag_users (user_id);
+
+-- RLS with no policies, and no grants beyond the service role (the admin page
+-- and lib/featureFlags.ts). Don't rely on Supabase's default grants.
 alter table public.feature_flags enable row level security;
-
--- RLS with no policies, plus no grants: only the service role reads it.
+alter table public.feature_flag_users enable row level security;
 revoke all on table public.feature_flags from public, anon, authenticated;
-grant select on table public.feature_flags to service_role;
+revoke all on table public.feature_flag_users from public, anon, authenticated;
+grant select, insert, update on table public.feature_flags to service_role;
+grant select, insert, delete on table public.feature_flag_users to service_role;
 
--- Keep updated_at honest when a flag is flipped in the table editor.
+-- Keep updated_at honest however a flag is flipped.
 create or replace function public.feature_flags_touch_updated_at()
 returns trigger
 language plpgsql
