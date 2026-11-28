@@ -1,8 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getSessionUser } from "../../../../lib/auth";
 import { createSupabaseServerClient } from "../../../../lib/supabaseServer";
 
+// Status codes matter here: the editor retries 5xx, asks the user to sign in
+// on 401, and reports anything else as a save that won't go through (see
+// src/Canvas/autosave.ts). Never answer success for a save that didn't happen.
 export async function POST(req: NextRequest) {
-  const { presentationId, frames, previewImage } = await req.json();
+  // Checked explicitly: without a session, RLS would quietly match no rows
+  // and the update would "succeed" without saving anything.
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+  const { presentationId, frames, previewImage } = body ?? {};
 
   if (!presentationId || !frames) {
     return NextResponse.json(
@@ -51,12 +68,18 @@ export async function POST(req: NextRequest) {
     const update: Record<string, any> = { frames };
     if (previewImage) update.preview_image = previewImage;
 
-    const { error } = await supabase
+    // Ask for the updated row back: RLS filters an update to rows the user
+    // owns, so zero rows means not found or not theirs, not an error.
+    const { data: updated, error } = await supabase
       .from("presentations")
       .update(update)
-      .eq("id", presentationId);
+      .eq("id", presentationId)
+      .select("id");
 
     if (error) throw error;
+    if (!updated?.length) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -14,7 +14,6 @@ const initialState: FramesState = {
   nextFrame: null,
   currentSprites: [],
   title: "",
-  isFramesSaving: false,
   _past: [],
   _future: [],
 };
@@ -111,7 +110,6 @@ export interface FramesState {
   nextFrame: Frame | null;
   currentSprites: Array<Sprite>;
   title: string;
-  isFramesSaving?: boolean;
   _past: Array<FramesSnapshot>;
   _future: Array<FramesSnapshot>;
 }
@@ -889,12 +887,6 @@ export const frames = (
       return {
         ...state,
         title: payload,
-      };
-    }
-    case Actions.SET_IS_FRAMES_SAVING: {
-      return {
-        ...state,
-        isFramesSaving: payload,
       };
     }
     case Actions.SET_FRAME_PREVIEW: {
