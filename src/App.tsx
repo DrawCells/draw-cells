@@ -8,6 +8,7 @@ import homeReducer from "./Home/reducers";
 import { presentations } from "./Presentation/reducers/presentations";
 import { sidebars } from "./Sidebars/reducers/sidebars";
 import { configureStore, PayloadAction } from "@reduxjs/toolkit";
+import useActivityHeartbeat from "./Activity/useActivityHeartbeat";
 
 const store = configureStore<any, PayloadAction<any>, any>({
   reducer: {
@@ -20,6 +21,7 @@ const store = configureStore<any, PayloadAction<any>, any>({
 });
 
 function App({ children }: { children?: React.ReactNode }) {
+  useActivityHeartbeat();
   return <Provider store={store}>{children}</Provider>;
 }
 
