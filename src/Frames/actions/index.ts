@@ -37,7 +37,6 @@ export const Actions = {
   ADD_CURRENT_SPRITE: "ADD_CURRENT_SPRITE",
   REMOVE_ALL_CURRENT_SPRITES: "REMOVE_ALL_CURRENT_SPRITES",
   UPDATE_PRESENTATION_TITLE: "UPDATE_PRESENTATION_TITLE",
-  SET_IS_FRAMES_SAVING: "SET_IS_FRAMES_SAVING",
   SET_FRAME_PREVIEW: "SET_FRAME_PREVIEW",
   SEND_SPRITES_TO_BACK: "SEND_SPRITES_TO_BACK",
   BRING_SPRITES_TO_FRONT: "BRING_SPRITES_TO_FRONT",
@@ -153,11 +152,6 @@ export const unselectAllSprites = () => ({
 export const updatePresentationTitle = (title: string) => ({
   type: Actions.UPDATE_PRESENTATION_TITLE,
   payload: title,
-});
-
-export const setIsFramesSaving = (value: boolean) => ({
-  type: Actions.SET_IS_FRAMES_SAVING,
-  payload: value,
 });
 
 export const setFramePreview = (frameId: string | number, preview: any) => ({
