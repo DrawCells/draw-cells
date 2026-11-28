@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "../../../lib/auth";
 import { dailyTokenLimit, recordUsage, usedToday } from "../../../lib/aiUsage";
+import { isFeatureEnabled } from "../../../lib/featureFlags";
 import { SYSTEM_PROMPT } from "../../../src/Ai/systemPrompt";
 import { AI_TOOLS } from "../../../src/Ai/tools";
 
@@ -27,6 +28,12 @@ export async function POST(req: NextRequest) {
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  // Hiding the button isn't enough: this route spends API credit, so the
+  // ai_agent flag is enforced here too. 404 so it doesn't advertise itself.
+  if (!(await isFeatureEnabled("ai_agent", user))) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
   if (!process.env.ANTHROPIC_API_KEY) {

@@ -31,6 +31,7 @@ import {
 } from "../../Frames/actions";
 import { Sprite } from "../../Frames/reducers/frames";
 import ChatPanel from "../../Ai/components/ChatPanel";
+import { useFeatureFlag } from "../../FeatureFlags/FeatureFlagsProvider";
 import Header from "../../Header/components/CanvasHeader";
 import PresentationModal from "../../Presentation/components/PresentationModal";
 import FramesSidebar from "../../Sidebars/components/FramesSidebar";
@@ -52,7 +53,12 @@ export default function AnimationCanvasContainer() {
   // with the chat as a separate card beside it. Closed, the editor goes back to
   // filling the viewport edge to edge — the card only earns its keep when there
   // is something sitting next to it.
-  const isAiChatOpen = useSelector((state: State) => state.sidebars.isAiChatOpen);
+  // Behind the ai_agent feature flag: with it off the chat never renders and
+  // the editor keeps its full-bleed layout.
+  const isAiAgentEnabled = useFeatureFlag("ai_agent");
+  const isAiChatOpen =
+    useSelector((state: State) => state.sidebars.isAiChatOpen) &&
+    isAiAgentEnabled;
   const isAiBusy = useSelector((state: State) => state.sidebars.isAiBusy);
 
   return (
@@ -136,7 +142,7 @@ export default function AnimationCanvasContainer() {
             )}
           </div>
         </Box>
-        <ChatPanel />
+        {isAiAgentEnabled && <ChatPanel />}
       </Box>
       <PresentationModal />
     </DndProvider>
