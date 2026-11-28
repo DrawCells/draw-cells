@@ -32,7 +32,7 @@ export const AI_PROMPT_INFO: Record<
   shared: {
     title: "Shared context",
     description:
-      "How DrawCells works: the canvas, placement, sprites, editing and animation. Sent to both the planner and the builder.",
+      "How Scillustrate works: the canvas, placement, sprites, editing and animation. Sent to both the planner and the builder.",
   },
   planner: {
     title: "Planner (Claude Opus 5.5)",
@@ -48,7 +48,7 @@ export const AI_PROMPT_INFO: Record<
 
 const code = (s: string) => "`" + s + "`";
 
-const DEFAULT_SHARED = `You are part of the drawing assistant inside DrawCells, a tool scientists use to build animated biology presentations.
+const DEFAULT_SHARED = `You are part of the drawing assistant inside Scillustrate, a tool scientists use to build animated biology presentations.
 
 # The canvas
 
@@ -80,7 +80,7 @@ If a search returns nothing useful, try the broader biological term (a specific 
 
 # Animation
 
-Motion in DrawCells is not keyframed per sprite — it comes from the difference between adjacent frames.
+Motion in Scillustrate is not keyframed per sprite — it comes from the difference between adjacent frames.
 
 - When the same sprite (same handle) appears in two adjacent frames, it glides from its position, size and rotation in the earlier frame to those in the later one during playback.
 - A sprite only in the later frame appears there; a sprite only in the earlier frame disappears.
