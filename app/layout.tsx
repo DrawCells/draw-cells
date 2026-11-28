@@ -1,6 +1,7 @@
 import "../styles/globals.css";
 
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v15-appRouter";
+import type { Metadata } from "next";
 import React from "react";
 import App from "../src/App";
 import { ThemeProvider } from "@mui/material/styles";
@@ -11,6 +12,11 @@ const nunito = Nunito({
   subsets: ["latin"],
   variable: "--font-nunito",
 });
+
+export const metadata: Metadata = {
+  title: "Scillustrate",
+  description: "Build animated biology presentations.",
+};
 
 export default function RootLayout({
   // Layouts must accept a children prop.
