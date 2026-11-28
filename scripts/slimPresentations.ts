@@ -4,7 +4,7 @@
  *
  * - Removes `preview` from every frame in `frames`. The editor rebuilds frame
  *   thumbnails on load, and these base64 PNGs were ~99% of the column.
- * - Re-encodes `preview_image` (the home page thumbnail) as a 480px-wide
+ * - Re-encodes `preview_image` (the home page thumbnail) as an 800px-wide
  *   JPEG, matching what the editor now saves.
  *
  *   npm run slim:presentations            # dry run: report only
@@ -22,8 +22,8 @@ import sharp from "sharp";
 dotenv.config({ path: ".env.local" });
 
 // Keep in step with THUMBNAIL_WIDTH and THUMBNAIL_QUALITY in src/helpers.ts.
-const THUMBNAIL_WIDTH = 480;
-const JPEG_QUALITY = 75;
+const THUMBNAIL_WIDTH = 800;
+const JPEG_QUALITY = 85;
 
 const apply = process.argv.includes("--apply");
 

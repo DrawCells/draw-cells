@@ -162,49 +162,71 @@ export interface CanvasSize {
   height: number;
 }
 
-// Frame thumbnails (the frames sidebar, the home page cards) are rendered at
-// this width as JPEG: around 20 KB, where a full-size PNG at pixelRatio 2 was
-// several hundred. Frames have a white backdrop, so JPEG loses nothing.
-export const THUMBNAIL_WIDTH = 480;
-const THUMBNAIL_QUALITY = 0.75;
-
-export function renderFrameThumbnail(
+// Draws a frame on an offscreen Konva stage and hands the stage to `output`,
+// then cleans up.
+async function withFrameStage<T>(
   sprites: Sprite[],
   size: CanvasSize,
-  backgroundUrl?: string,
-): Promise<string> {
-  return renderFrameToDataUrl(sprites, size, backgroundUrl, {
-    pixelRatio: THUMBNAIL_WIDTH / size.width,
-    mimeType: "image/jpeg",
-    quality: THUMBNAIL_QUALITY,
-  });
-}
-
-// Full resolution (pixelRatio 2, PNG) unless told otherwise; video export
-// relies on that default.
-export async function renderFrameToDataUrl(
-  sprites: Sprite[],
-  size: CanvasSize,
-  backgroundUrl?: string,
-  output: { pixelRatio?: number; mimeType?: string; quality?: number } = {},
-): Promise<string> {
+  backgroundUrl: string | undefined,
+  output: (stage: Konva.Stage) => T,
+): Promise<T> {
   const container = document.createElement("div");
   container.style.position = "fixed";
   container.style.left = "-9999px";
   container.style.top = "-9999px";
   document.body.appendChild(container);
   const stage = new Konva.Stage({ container, width: size.width, height: size.height });
-  const layer = new Konva.Layer();
-  stage.add(layer);
+  try {
+    const layer = new Konva.Layer();
+    stage.add(layer);
+    await addBackgroundToLayer(layer, size, backgroundUrl);
+    await addSpritesToLayer(layer, sprites);
+    stage.draw();
+    return output(stage);
+  } finally {
+    stage.destroy();
+    container.remove();
+  }
+}
 
-  await addBackgroundToLayer(layer, size, backgroundUrl);
-  await addSpritesToLayer(layer, sprites);
+// Full resolution (pixelRatio 2, PNG), for video export.
+export async function renderFrameToDataUrl(
+  sprites: Sprite[],
+  size: CanvasSize,
+  backgroundUrl?: string,
+): Promise<string> {
+  return withFrameStage(sprites, size, backgroundUrl, (stage) =>
+    stage.toDataURL({ pixelRatio: 2 }),
+  );
+}
 
-  stage.draw();
-  const dataUrl = stage.toDataURL({ pixelRatio: 2, ...output });
-  stage.destroy();
-  container.remove();
-  return dataUrl;
+// Frame thumbnails (the frames sidebar, the home page cards): 800px wide
+// JPEG, around 30-50 KB, where a full-size PNG at pixelRatio 2 was several
+// hundred. 800px covers the 233px sidebar thumbnail on high-density screens
+// with room to spare; frames have a white backdrop, so JPEG loses no
+// transparency. Keep in step with scripts/slimPresentations.ts.
+export const THUMBNAIL_WIDTH = 800;
+const THUMBNAIL_QUALITY = 0.85;
+
+export function renderFrameThumbnail(
+  sprites: Sprite[],
+  size: CanvasSize,
+  backgroundUrl?: string,
+): Promise<string> {
+  return withFrameStage(sprites, size, backgroundUrl, (stage) => {
+    // Drawn at twice the thumbnail width, then scaled down. Letting Konva
+    // draw straight at a small scale renders text at a tiny font size, which
+    // comes out jagged.
+    const source = stage.toCanvas({ pixelRatio: (2 * THUMBNAIL_WIDTH) / size.width });
+    const thumb = document.createElement("canvas");
+    thumb.width = THUMBNAIL_WIDTH;
+    thumb.height = Math.round((THUMBNAIL_WIDTH * size.height) / size.width);
+    const ctx = thumb.getContext("2d")!;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(source, 0, 0, thumb.width, thumb.height);
+    return thumb.toDataURL("image/jpeg", THUMBNAIL_QUALITY);
+  });
 }
 
 export function getRndInteger(min: number, max: number): number {
