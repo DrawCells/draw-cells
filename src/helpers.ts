@@ -162,10 +162,31 @@ export interface CanvasSize {
   height: number;
 }
 
+// Frame thumbnails (the frames sidebar, the home page cards) are rendered at
+// this width as JPEG: around 20 KB, where a full-size PNG at pixelRatio 2 was
+// several hundred. Frames have a white backdrop, so JPEG loses nothing.
+export const THUMBNAIL_WIDTH = 480;
+const THUMBNAIL_QUALITY = 0.75;
+
+export function renderFrameThumbnail(
+  sprites: Sprite[],
+  size: CanvasSize,
+  backgroundUrl?: string,
+): Promise<string> {
+  return renderFrameToDataUrl(sprites, size, backgroundUrl, {
+    pixelRatio: THUMBNAIL_WIDTH / size.width,
+    mimeType: "image/jpeg",
+    quality: THUMBNAIL_QUALITY,
+  });
+}
+
+// Full resolution (pixelRatio 2, PNG) unless told otherwise; video export
+// relies on that default.
 export async function renderFrameToDataUrl(
   sprites: Sprite[],
   size: CanvasSize,
   backgroundUrl?: string,
+  output: { pixelRatio?: number; mimeType?: string; quality?: number } = {},
 ): Promise<string> {
   const container = document.createElement("div");
   container.style.position = "fixed";
@@ -180,7 +201,7 @@ export async function renderFrameToDataUrl(
   await addSpritesToLayer(layer, sprites);
 
   stage.draw();
-  const dataUrl = stage.toDataURL({ pixelRatio: 2 });
+  const dataUrl = stage.toDataURL({ pixelRatio: 2, ...output });
   stage.destroy();
   container.remove();
   return dataUrl;

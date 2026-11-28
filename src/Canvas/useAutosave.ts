@@ -123,7 +123,10 @@ export function useAutosave(
     if (!hasLoadedRef.current) return;
     pending.current = {
       presentationId,
-      frames,
+      // Thumbnails stay out of the saved frames: they're rebuilt on load
+      // (useMissingThumbnails) and used to make up nearly all of the size.
+      // The first one is saved on its own, for the home page.
+      frames: frames.map(({ preview, ...frame }) => frame),
       previewImage: frames[0]?.preview,
     };
     // Signed out, the header keeps saying so until a save goes through,

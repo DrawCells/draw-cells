@@ -35,9 +35,10 @@ import CanvasSprite from "../../Sprites/CanvasSprite";
 import CanvasText from "../../Sprites/CanvasText";
 import CanvasArrow from "../../Sprites/CanvasArrow";
 import State from "../../stateInterface";
-import { renderFrameToDataUrl, loadSpriteImage } from "../../helpers";
+import { renderFrameThumbnail, loadSpriteImage } from "../../helpers";
 import { zoomIn, zoomOut } from "../actions";
 import { useAutosave } from "../useAutosave";
+import { useMissingThumbnails } from "../useMissingThumbnails";
 import AnimationCanvasPreview from "./AnimationCanvasPreview";
 import ContextMenu from "./ContextMenu";
 import { CustomDragLayer } from "./CustomDragLayer";
@@ -147,6 +148,16 @@ function AnimationCanvas() {
 
   // DEBOUNCED SAVE TO DB, with retries and a sign-in prompt when it fails.
   useAutosave(presentationId as string, framesList, hasLoadedRef);
+  const canvasSize = React.useMemo(
+    () => ({ width: canvasWidth, height: canvasHeight }),
+    [canvasWidth, canvasHeight],
+  );
+  useMissingThumbnails(
+    presentationId as string,
+    framesList,
+    canvasSize,
+    hasLoadedRef,
+  );
 
   // Get bg from db
   useEffect(() => {
@@ -179,7 +190,7 @@ function AnimationCanvas() {
       console.log("Debounced preview save triggered");
       if (!currentFrameId) return;
       console.log("Rendering frame to data URL");
-      const dataUrl = await renderFrameToDataUrl(
+      const dataUrl = await renderFrameThumbnail(
         sprites,
         { width: canvasWidth, height: canvasHeight },
         currentFrameBgUrl,
