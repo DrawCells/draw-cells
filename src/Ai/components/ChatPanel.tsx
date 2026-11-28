@@ -7,6 +7,7 @@ import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import StopIcon from "@mui/icons-material/Stop";
 import {
   Box,
+  Button,
   CircularProgress,
   IconButton,
   InputBase,
@@ -23,7 +24,7 @@ import {
 } from "../../constants";
 import { toggleAiChat } from "../../Sidebars/actions";
 import State from "../../stateInterface";
-import { TranscriptEntry, useAiChat } from "../useAiChat";
+import { ChatPhase, PlanView, TranscriptEntry, useAiChat } from "../useAiChat";
 
 // A card of its own, sitting beside the editor card rather than inside it. It
 // stays mounted while closed (hidden with `display`) so the conversation
@@ -37,7 +38,96 @@ const SUGGESTIONS = [
 
 const BORDER = "solid 1px #ddd";
 
-function Entry({ entry }: { entry: TranscriptEntry }) {
+const PHASE_LABEL: Record<ChatPhase, string> = {
+  planning: "Planning…",
+  building: "Building…",
+};
+
+const PLAN_STATUS_LABEL: Record<PlanView["status"], string> = {
+  pending: "Proposed plan",
+  approved: "Approved plan",
+  revised: "Plan — changes requested",
+};
+
+// The planner's proposal. Only the open plan gets the Approve button; typing a
+// reply instead asks for changes.
+function PlanCard({
+  plan,
+  canApprove,
+  onApprove,
+}: {
+  plan: PlanView;
+  canApprove: boolean;
+  onApprove: () => void;
+}) {
+  const isPending = plan.status === "pending";
+  return (
+    <Box
+      sx={{
+        mb: 2,
+        border: BORDER,
+        borderColor: isPending ? "primary.main" : "#ddd",
+        borderRadius: "12px",
+        px: 1.5,
+        py: 1.25,
+        fontSize: 14,
+        lineHeight: 1.5,
+        opacity: plan.status === "revised" ? 0.6 : 1,
+      }}
+    >
+      <Typography
+        variant="overline"
+        sx={{ display: "block", lineHeight: 1.6, color: "#8a8f98" }}
+      >
+        {PLAN_STATUS_LABEL[plan.status]}
+      </Typography>
+      <Box sx={{ color: "#1a1c1f", mb: 0.75, wordBreak: "break-word" }}>
+        {plan.summary}
+      </Box>
+      <Box
+        component="ol"
+        sx={{ m: 0, pl: 2.5, color: "#333", fontSize: 13.5, wordBreak: "break-word" }}
+      >
+        {plan.steps.map((step, i) => (
+          <li key={i}>{step}</li>
+        ))}
+      </Box>
+      {isPending && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1.25 }}>
+          <Button
+            size="small"
+            variant="contained"
+            disableElevation
+            onClick={onApprove}
+            disabled={!canApprove}
+          >
+            Approve and build
+          </Button>
+          <Typography variant="caption" sx={{ color: "#8a8f98" }}>
+            or reply with changes
+          </Typography>
+        </Box>
+      )}
+    </Box>
+  );
+}
+
+function Entry({
+  entry,
+  canApprove,
+  onApprove,
+}: {
+  entry: TranscriptEntry;
+  canApprove: boolean;
+  onApprove: () => void;
+}) {
+  if (entry.role === "plan" && entry.plan) {
+    return (
+      <PlanCard plan={entry.plan} canApprove={canApprove} onApprove={onApprove} />
+    );
+  }
+
+
   if (entry.role === "user") {
     return (
       <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
@@ -133,7 +223,8 @@ export default function ChatPanel() {
   const [width, setWidth] = useState(chatPanelDefaultWidth);
   const [isResizing, setIsResizing] = useState(false);
   const [draft, setDraft] = useState("");
-  const { transcript, isBusy, send, stop, reset } = useAiChat();
+  const { transcript, phase, isBusy, hasPendingPlan, send, approve, stop, reset } =
+    useAiChat();
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -276,7 +367,8 @@ export default function ChatPanel() {
                   variant="body2"
                   sx={{ color: "#777", fontSize: 13.5, mb: 1.5 }}
                 >
-                  Describe what you want on this frame and I&apos;ll build it.
+                  Describe what you want on this frame. I&apos;ll propose a
+                  plan, and build it once you approve.
                 </Typography>
                 {SUGGESTIONS.map((s) => (
                   <Box
@@ -300,13 +392,18 @@ export default function ChatPanel() {
               </>
             )}
             {transcript.map((entry) => (
-              <Entry key={entry.id} entry={entry} />
+              <Entry
+                key={entry.id}
+                entry={entry}
+                canApprove={!isBusy}
+                onApprove={() => void approve()}
+              />
             ))}
-            {isBusy && (
+            {phase && (
               <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1 }}>
                 <CircularProgress size={14} />
                 <Typography variant="caption" sx={{ color: "#777" }}>
-                  Working…
+                  {PHASE_LABEL[phase]}
                 </Typography>
               </Box>
             )}
@@ -328,7 +425,11 @@ export default function ChatPanel() {
                 maxRows={8}
                 value={draft}
                 disabled={isBusy}
-                placeholder="Describe what you'd like to create…"
+                placeholder={
+                  hasPendingPlan
+                    ? "Suggest changes to the plan…"
+                    : "Describe what you'd like to create…"
+                }
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
                   // Enter sends, Shift+Enter newlines. The canvas has global key
