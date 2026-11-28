@@ -28,6 +28,11 @@ export interface AdminUser {
   providerIds: string[];
   creationTime: string | null;
   lastSignInTime: string | null;
+  // From user_activity_days (app pings), or the sign-in time if later.
+  lastActiveTime: string | null;
+  activeDays30d: number;
+  // Approximate time in the app over the last 30 days.
+  activeSeconds30d: number;
 }
 
 interface UsersListProps {
@@ -40,6 +45,17 @@ function toMillis(value: string | null): number {
   if (!value) return 0;
   const ms = new Date(value).getTime();
   return Number.isNaN(ms) ? 0 : ms;
+}
+
+// "2h 15m", "40m", "<1m"; "—" for users with no tracked time.
+function formatDuration(seconds: number): string {
+  if (seconds <= 0) return "—";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 1) return "<1m";
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m}m`;
+  return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
 
 export default function UsersList({ users }: UsersListProps) {
@@ -55,9 +71,9 @@ export default function UsersList({ users }: UsersListProps) {
             u.uid.toLowerCase().includes(q),
         )
       : users;
-    // Most recent sign-in first, matching the Supabase dashboard default.
+    // Most recently active first.
     return [...list].sort(
-      (a, b) => toMillis(b.lastSignInTime) - toMillis(a.lastSignInTime),
+      (a, b) => toMillis(b.lastActiveTime) - toMillis(a.lastActiveTime),
     );
   }, [users, query]);
 
@@ -92,6 +108,9 @@ export default function UsersList({ users }: UsersListProps) {
               <TableCell>User</TableCell>
               <TableCell>Providers</TableCell>
               <TableCell>Created</TableCell>
+              <TableCell>Last active</TableCell>
+              <TableCell align="right">Days active (30d)</TableCell>
+              <TableCell align="right">Time in app (30d)</TableCell>
               <TableCell>Last signed in</TableCell>
               <TableCell>User UID</TableCell>
             </TableRow>
@@ -153,6 +172,21 @@ export default function UsersList({ users }: UsersListProps) {
                 </TableCell>
                 <TableCell>
                   <Typography variant="body2">
+                    <LocalDateTime value={u.lastActiveTime} />
+                  </Typography>
+                </TableCell>
+                <TableCell align="right">
+                  <Typography variant="body2">
+                    {u.activeDays30d || "—"}
+                  </Typography>
+                </TableCell>
+                <TableCell align="right">
+                  <Typography variant="body2">
+                    {formatDuration(u.activeSeconds30d)}
+                  </Typography>
+                </TableCell>
+                <TableCell>
+                  <Typography variant="body2">
                     <LocalDateTime value={u.lastSignInTime} />
                   </Typography>
                 </TableCell>
@@ -165,7 +199,7 @@ export default function UsersList({ users }: UsersListProps) {
             ))}
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5}>
+                <TableCell colSpan={8}>
                   <Typography
                     variant="body2"
                     color="GrayText"
