@@ -71,12 +71,11 @@ const MAX_BODY_CHARS = 2_000_000;
 // were written in: if anything before one changes, it no longer validates. The
 // client keeps the history append-only, so that only happens when an admin
 // edits a prompt mid-conversation. "drop_block" makes the API drop the stale
-// reasoning and carry on instead of rejecting the request. The SDK version in
-// use predates the field, hence the cast.
-const THINKING = {
+// reasoning and carry on instead of rejecting the request.
+const THINKING: Anthropic.Beta.BetaThinkingConfigParam = {
   type: "adaptive",
   block_binding: { prefix_mismatch_behavior: "drop_block" },
-} as unknown as Anthropic.Beta.BetaThinkingConfigParam;
+};
 
 const BETAS = [
   // Safety classifiers occasionally decline benign life-sciences wording.
@@ -271,8 +270,6 @@ function logUsage({
   const cacheRead = usage.cache_read_input_tokens ?? 0;
   const cacheWrite = usage.cache_creation_input_tokens ?? 0;
   const promptTokens = usage.input_tokens + cacheRead + cacheWrite;
-  const transformations: Array<{ type?: string; reason?: string }> =
-    (response as any).input_transformations ?? [];
   console.info(
     JSON.stringify({
       event: "ai_chat_request",
@@ -285,7 +282,7 @@ function logUsage({
       fallback: (usage.iterations ?? []).some(
         (entry) => entry.type === "fallback_message",
       ),
-      thinkingDropped: transformations.filter(
+      thinkingDropped: (response.input_transformations ?? []).filter(
         (t) =>
           t.type === "thinking_dropped" &&
           t.reason === "prefix_binding_mismatch",
