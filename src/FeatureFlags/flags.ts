@@ -1,5 +1,6 @@
 // Every flag the app knows about. A key here with no row in feature_flags is
-// off; /admin/flags lists these and creates the row on first change.
+// off; the flags dialog on /admin lists these, and granting one to a user
+// creates its row.
 export const FEATURE_FLAGS = ["ai_agent"] as const;
 export type FeatureFlag = (typeof FEATURE_FLAGS)[number];
 export type FeatureFlags = Record<FeatureFlag, boolean>;

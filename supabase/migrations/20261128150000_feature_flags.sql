@@ -1,7 +1,7 @@
 -- ---------------------------------------------------------------------------
 -- Feature flags. Each environment is its own Supabase project, so staging and
--- prod hold independent values. Managed from /admin/flags (or the table
--- editor); no redeploy needed.
+-- prod hold independent values; no redeploy needed. Everyone/Admins are set in
+-- the table editor; individual users from the flags dialog on /admin.
 --
 -- A flag is on for a user when any of these holds:
 --   feature_flags.enabled   on for everyone
@@ -36,12 +36,14 @@ create index if not exists feature_flag_users_user_id_idx
   on public.feature_flag_users (user_id);
 
 -- RLS with no policies, and no grants beyond the service role (the admin page
--- and lib/featureFlags.ts). Don't rely on Supabase's default grants.
+-- and lib/featureFlags.ts). Don't rely on Supabase's default grants. The app
+-- only ever creates a flag row (on its first grant); Everyone/Admins are
+-- changed in the table editor, which runs as postgres.
 alter table public.feature_flags enable row level security;
 alter table public.feature_flag_users enable row level security;
-revoke all on table public.feature_flags from public, anon, authenticated;
-revoke all on table public.feature_flag_users from public, anon, authenticated;
-grant select, insert, update on table public.feature_flags to service_role;
+revoke all on table public.feature_flags from public, anon, authenticated, service_role;
+revoke all on table public.feature_flag_users from public, anon, authenticated, service_role;
+grant select, insert on table public.feature_flags to service_role;
 grant select, insert, delete on table public.feature_flag_users to service_role;
 
 -- Keep updated_at honest however a flag is flipped.

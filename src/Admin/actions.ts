@@ -33,37 +33,14 @@ export async function updateFeedback(
 }
 
 // ---------------------------------------------------------------------------
-// Feature flags (/admin/flags). The flag tables are server-only, so as above
-// the admin check is the only guard. Only keys the app knows (FEATURE_FLAGS)
-// are accepted; a flag's row is created on its first change.
+// Per-user feature flag grants (the flags dialog on /admin). The flag tables
+// are server-only, so as above the admin check is the only guard. Only keys
+// the app knows (FEATURE_FLAGS) are accepted. Everyone/Admins are set in the
+// feature_flags table itself (Supabase table editor).
 // ---------------------------------------------------------------------------
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export async function setFlagAudience(
-  key: string,
-  changes: { enabled?: boolean; admins?: boolean },
-) {
-  const admin = await getAdminUser();
-  if (!admin || !isFeatureFlag(key)) return { success: false };
-
-  const update: { enabled?: boolean; admins?: boolean } = {};
-  if (typeof changes.enabled === "boolean") update.enabled = changes.enabled;
-  if (typeof changes.admins === "boolean") update.admins = changes.admins;
-  if (Object.keys(update).length === 0) return { success: true };
-
-  // Upsert so a flag without a row yet gets one; on conflict only the given
-  // columns change.
-  const { error } = await supabaseAdmin
-    .from("feature_flags")
-    .upsert({ key, ...update }, { onConflict: "key" });
-  if (error) {
-    console.error("Failed to update feature flag", error);
-    return { success: false };
-  }
-  return { success: true };
-}
 
 export async function grantFlagToUser(key: string, userId: string) {
   const admin = await getAdminUser();

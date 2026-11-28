@@ -1,8 +1,11 @@
 "use client";
 
+import Flag from "@mui/icons-material/Flag";
 import {
   Avatar,
+  Badge,
   Chip,
+  IconButton,
   Container,
   Paper,
   Stack,
@@ -13,10 +16,13 @@ import {
   TableHead,
   TableRow,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useTransition } from "react";
+import { grantFlagToUser, revokeFlagFromUser } from "../actions";
 import LocalDateTime from "./LocalDateTime";
+import UserFlagsDialog, { AdminFlagInfo } from "./UserFlagsDialog";
 
 export interface AdminUser {
   uid: string;
@@ -33,10 +39,16 @@ export interface AdminUser {
   activeDays30d: number;
   // Approximate time in the app over the last 30 days.
   activeSeconds30d: number;
+  // In ADMIN_EMAILS, so flags with "admins" set are on for them.
+  isAdmin: boolean;
 }
 
 interface UsersListProps {
   users: AdminUser[];
+  // Every flag the app knows about, for the per-user flags dialog.
+  flags: AdminFlagInfo[];
+  // Flag keys granted individually, by user id.
+  grants: Record<string, string[]>;
 }
 
 // Timestamps arrive as ISO 8601 strings; parse for sorting, treating
@@ -58,8 +70,40 @@ function formatDuration(seconds: number): string {
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
 
-export default function UsersList({ users }: UsersListProps) {
+export default function UsersList({
+  users,
+  flags,
+  grants: initialGrants,
+}: UsersListProps) {
   const [query, setQuery] = useState("");
+  const [grants, setGrants] = useState(initialGrants);
+  const [flagsUser, setFlagsUser] = useState<AdminUser | null>(null);
+  const [flagsError, setFlagsError] = useState<string | null>(null);
+  const [, startSaving] = useTransition();
+
+  const closeFlags = () => {
+    setFlagsUser(null);
+    setFlagsError(null);
+  };
+
+  // Optimistic: flip the grant locally, save, and roll back if it fails.
+  const toggleFlag = (userId: string, flagKey: string, on: boolean) => {
+    const previous = grants[userId] ?? [];
+    const next = on
+      ? [...previous.filter((k) => k !== flagKey), flagKey]
+      : previous.filter((k) => k !== flagKey);
+    setGrants((g) => ({ ...g, [userId]: next }));
+    setFlagsError(null);
+    startSaving(async () => {
+      const res = on
+        ? await grantFlagToUser(flagKey, userId)
+        : await revokeFlagFromUser(flagKey, userId);
+      if (!res.success) {
+        setGrants((g) => ({ ...g, [userId]: previous }));
+        setFlagsError("Could not save the change.");
+      }
+    });
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -113,6 +157,7 @@ export default function UsersList({ users }: UsersListProps) {
               <TableCell align="right">Time in app (30d)</TableCell>
               <TableCell>Last signed in</TableCell>
               <TableCell>User UID</TableCell>
+              <TableCell align="right">Actions</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -195,11 +240,27 @@ export default function UsersList({ users }: UsersListProps) {
                     {u.uid}
                   </Typography>
                 </TableCell>
+                <TableCell align="right">
+                  <Tooltip title="Feature flags">
+                    <IconButton
+                      size="small"
+                      aria-label={`Feature flags for ${u.email ?? u.uid}`}
+                      onClick={() => setFlagsUser(u)}
+                    >
+                      <Badge
+                        badgeContent={(grants[u.uid] ?? []).length}
+                        color="primary"
+                      >
+                        <Flag fontSize="small" />
+                      </Badge>
+                    </IconButton>
+                  </Tooltip>
+                </TableCell>
               </TableRow>
             ))}
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8}>
+                <TableCell colSpan={9}>
                   <Typography
                     variant="body2"
                     color="GrayText"
@@ -214,6 +275,18 @@ export default function UsersList({ users }: UsersListProps) {
           </TableBody>
         </Table>
       </TableContainer>
+
+      <UserFlagsDialog
+        user={flagsUser}
+        flags={flags}
+        grantedKeys={flagsUser ? (grants[flagsUser.uid] ?? []) : []}
+        error={flagsError}
+        onToggle={(flagKey, on) => {
+          if (flagsUser) toggleFlag(flagsUser.uid, flagKey, on);
+        }}
+        onDismissError={() => setFlagsError(null)}
+        onClose={closeFlags}
+      />
     </Container>
   );
 }

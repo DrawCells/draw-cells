@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { getSessionUser, getAdminUser } from "../../lib/auth";
+import { getSessionUser, getAdminUser, isAdminEmail } from "../../lib/auth";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { avatarUrlOf, displayNameOf, listAuthUsers } from "../../lib/adminUsers";
 import UsersList, { AdminUser } from "../../src/Admin/components/UsersList";
@@ -8,6 +8,8 @@ import AdminNav from "../../src/Admin/components/AdminNav";
 import ActivityStats, {
   DailyActivity,
 } from "../../src/Admin/components/ActivityStats";
+import { AdminFlagInfo } from "../../src/Admin/components/UserFlagsDialog";
+import { FEATURE_FLAGS } from "../../src/FeatureFlags/flags";
 
 const PER_PAGE = 1000;
 // Enough history for a week-over-week comparison on the stats tiles.
@@ -92,8 +94,45 @@ async function listAllUsers(): Promise<AdminUser[]> {
       ),
       activeDays30d: Number(act?.active_days_30d ?? 0),
       activeSeconds30d: Number(act?.active_seconds_30d ?? 0),
+      isAdmin: isAdminEmail(u.email),
     };
   });
+}
+
+// Every flag the code knows about, with its feature_flags row (or defaults if
+// it has none yet), and the per-user grants keyed by user id. If the flag
+// tables can't be read (e.g. the migration isn't applied yet), returns no
+// flags so the users list still loads and the dialog says so.
+async function listFlags(): Promise<{
+  flags: AdminFlagInfo[];
+  grants: Record<string, string[]>;
+}> {
+  const [flagsRes, grantsRes] = await Promise.all([
+    supabaseAdmin.from("feature_flags").select("key, description, enabled, admins"),
+    supabaseAdmin.from("feature_flag_users").select("flag_key, user_id"),
+  ]);
+  const error = flagsRes.error ?? grantsRes.error;
+  if (error) {
+    console.error("Feature flags unavailable on the admin page", error);
+    return { flags: [], grants: {} };
+  }
+
+  const rows = new Map((flagsRes.data ?? []).map((r) => [r.key as string, r]));
+  const flags = FEATURE_FLAGS.map((key) => {
+    const row = rows.get(key);
+    return {
+      key,
+      description: (row?.description as string | undefined) ?? "",
+      enabled: Boolean(row?.enabled),
+      admins: Boolean(row?.admins),
+    };
+  });
+
+  const grants: Record<string, string[]> = {};
+  for (const g of grantsRes.data ?? []) {
+    (grants[g.user_id as string] ??= []).push(g.flag_key as string);
+  }
+  return { flags, grants };
 }
 
 export default async function AdminPage() {
@@ -104,16 +143,17 @@ export default async function AdminPage() {
   // Signed in but not an admin: don't reveal the page exists.
   if (!adminUser) redirect("/");
 
-  const [users, stats] = await Promise.all([
+  const [users, stats, { flags, grants }] = await Promise.all([
     listAllUsers(),
     listActivityStats(),
+    listFlags(),
   ]);
 
   return (
     <Suspense>
       <AdminNav />
       <ActivityStats stats={stats} />
-      <UsersList users={users} />
+      <UsersList users={users} flags={flags} grants={grants} />
     </Suspense>
   );
 }
