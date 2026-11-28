@@ -73,6 +73,7 @@ export default function PresentationsList({
                     component="img"
                     image={val.previewImage}
                     alt={val.title}
+                    loading="lazy"
                     sx={{ height: 160, objectFit: "cover" }}
                   />
                 )}

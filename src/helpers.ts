@@ -162,28 +162,112 @@ export interface CanvasSize {
   height: number;
 }
 
-export async function renderFrameToDataUrl(
+// Draws a frame on an offscreen Konva stage and hands the stage to `output`,
+// then cleans up.
+async function withFrameStage<T>(
   sprites: Sprite[],
   size: CanvasSize,
-  backgroundUrl?: string,
-): Promise<string> {
+  backgroundUrl: string | undefined,
+  output: (stage: Konva.Stage) => T,
+): Promise<T> {
   const container = document.createElement("div");
   container.style.position = "fixed";
   container.style.left = "-9999px";
   container.style.top = "-9999px";
   document.body.appendChild(container);
   const stage = new Konva.Stage({ container, width: size.width, height: size.height });
-  const layer = new Konva.Layer();
-  stage.add(layer);
+  try {
+    const layer = new Konva.Layer();
+    stage.add(layer);
+    await addBackgroundToLayer(layer, size, backgroundUrl);
+    await addSpritesToLayer(layer, sprites);
+    stage.draw();
+    return output(stage);
+  } finally {
+    stage.destroy();
+    container.remove();
+  }
+}
 
-  await addBackgroundToLayer(layer, size, backgroundUrl);
-  await addSpritesToLayer(layer, sprites);
+// Full resolution (pixelRatio 2, PNG), for video export.
+export async function renderFrameToDataUrl(
+  sprites: Sprite[],
+  size: CanvasSize,
+  backgroundUrl?: string,
+): Promise<string> {
+  return withFrameStage(sprites, size, backgroundUrl, (stage) =>
+    stage.toDataURL({ pixelRatio: 2 }),
+  );
+}
 
-  stage.draw();
-  const dataUrl = stage.toDataURL({ pixelRatio: 2 });
-  stage.destroy();
-  container.remove();
-  return dataUrl;
+// Frame thumbnails, for the frames sidebar. They're never saved or sent
+// anywhere (see useAutosave), so they're tuned for looks: PNG, so text has no
+// compression artifacts, 800px wide to stay sharp at the sidebar's 233px on
+// high-density screens.
+export const THUMBNAIL_WIDTH = 800;
+
+export function renderFrameThumbnail(
+  sprites: Sprite[],
+  size: CanvasSize,
+  backgroundUrl?: string,
+): Promise<string> {
+  return withFrameStage(sprites, size, backgroundUrl, (stage) =>
+    renderScaled(stage, size, THUMBNAIL_WIDTH, "image/png"),
+  );
+}
+
+// The presentation preview: the home page card image, made from the first
+// frame and stored in S3 (see lib/presentationPreviews.ts). Only fetched when
+// its card is shown, so it can afford more resolution than the database could:
+// 1280px JPEG, around 100 KB. Frames have a white backdrop, so JPEG loses no
+// transparency. Keep in step with scripts/slimPresentations.ts.
+export const PRESENTATION_PREVIEW_WIDTH = 1280;
+const PRESENTATION_PREVIEW_QUALITY = 0.85;
+
+export function renderPresentationPreview(
+  sprites: Sprite[],
+  size: CanvasSize,
+  backgroundUrl?: string,
+): Promise<string> {
+  return withFrameStage(sprites, size, backgroundUrl, (stage) =>
+    renderScaled(
+      stage,
+      size,
+      PRESENTATION_PREVIEW_WIDTH,
+      "image/jpeg",
+      PRESENTATION_PREVIEW_QUALITY,
+    ),
+  );
+}
+
+// Draws the stage at twice `width`, then scales it down. Letting Konva draw
+// straight at a small scale renders text at a tiny font size, which comes out
+// jagged.
+function renderScaled(
+  stage: Konva.Stage,
+  size: CanvasSize,
+  width: number,
+  mimeType: string,
+  quality?: number,
+): string {
+  const source = stage.toCanvas({ pixelRatio: (2 * width) / size.width });
+  return downscaleToDataUrl(source, width, mimeType, quality);
+}
+
+function downscaleToDataUrl(
+  source: HTMLCanvasElement,
+  width: number,
+  mimeType: string,
+  quality?: number,
+): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.min(width, source.width);
+  canvas.height = Math.round((canvas.width * source.height) / source.width);
+  const ctx = canvas.getContext("2d")!;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL(mimeType, quality);
 }
 
 export function resolveSpriteUrl(url?: string): string {
