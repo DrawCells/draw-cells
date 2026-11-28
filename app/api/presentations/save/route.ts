@@ -19,7 +19,9 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
-  const { presentationId, frames, previewImage } = body ?? {};
+  // The presentation preview has its own route ([id]/preview), which stores
+  // it in S3. A previewImage sent by an editor from before that is ignored.
+  const { presentationId, frames } = body ?? {};
 
   if (!presentationId || !frames) {
     return NextResponse.json(
@@ -65,8 +67,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const update: Record<string, any> = { frames };
-    if (previewImage) update.preview_image = previewImage;
+    const update = { frames };
 
     // Ask for the updated row back: RLS filters an update to rows the user
     // owns, so zero rows means not found or not theirs, not an error.

@@ -2,6 +2,7 @@
 
 import { createSupabaseServerClient } from "../../lib/supabaseServer";
 import { getSessionUser } from "../../lib/auth";
+import { deletePreview, ownsPreviewKey } from "../../lib/presentationPreviews";
 import { CANVAS_MAX_SIZE, CANVAS_MIN_SIZE } from "../constants";
 
 export async function deletePresentation(presId: string) {
@@ -10,14 +11,19 @@ export async function deletePresentation(presId: string) {
 
   // RLS restricts the delete to rows owned by the current user.
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase
+  const { data: deleted, error } = await supabase
     .from("presentations")
     .delete()
-    .eq("id", presId);
+    .eq("id", presId)
+    .select("preview_key");
 
   if (error) {
     console.error("Failed to delete presentation", error);
     return { success: false };
+  }
+  const previewKey = deleted?.[0]?.preview_key;
+  if (previewKey && ownsPreviewKey(presId, previewKey)) {
+    await deletePreview(previewKey);
   }
   return { success: true };
 }
