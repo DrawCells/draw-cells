@@ -211,50 +211,58 @@ export function renderFrameThumbnail(
   size: CanvasSize,
   backgroundUrl?: string,
 ): Promise<string> {
-  return withFrameStage(sprites, size, backgroundUrl, (stage) => {
-    // Drawn at twice the thumbnail width, then scaled down. Letting Konva
-    // draw straight at a small scale renders text at a tiny font size, which
-    // comes out jagged.
-    const source = stage.toCanvas({ pixelRatio: (2 * THUMBNAIL_WIDTH) / size.width });
-    return downscaleToDataUrl(source, THUMBNAIL_WIDTH, "image/png");
-  });
-}
-
-// The presentation preview: the home page card image, saved with the
-// presentation as preview_image. Made from the first frame's thumbnail and
-// tuned for size, since the home page loads one per presentation: 640px wide
-// JPEG, about 20-30 KB, for cards up to ~450px wide. Frames have a white
-// backdrop, so JPEG loses no transparency. Keep in step with
-// scripts/slimPresentations.ts.
-export const PRESENTATION_PREVIEW_WIDTH = 640;
-const PRESENTATION_PREVIEW_QUALITY = 0.8;
-
-export async function presentationPreviewFrom(
-  frameThumbnail: string,
-): Promise<string> {
-  const img = new window.Image();
-  img.src = frameThumbnail;
-  await img.decode();
-  return downscaleToDataUrl(
-    img,
-    PRESENTATION_PREVIEW_WIDTH,
-    "image/jpeg",
-    PRESENTATION_PREVIEW_QUALITY,
+  return withFrameStage(sprites, size, backgroundUrl, (stage) =>
+    renderScaled(stage, size, THUMBNAIL_WIDTH, "image/png"),
   );
 }
 
-function downscaleToDataUrl(
-  source: HTMLCanvasElement | HTMLImageElement,
+// The presentation preview: the home page card image, made from the first
+// frame and stored in S3 (see lib/presentationPreviews.ts). Only fetched when
+// its card is shown, so it can afford more resolution than the database could:
+// 1280px JPEG, around 100 KB. Frames have a white backdrop, so JPEG loses no
+// transparency. Keep in step with scripts/slimPresentations.ts.
+export const PRESENTATION_PREVIEW_WIDTH = 1280;
+const PRESENTATION_PREVIEW_QUALITY = 0.85;
+
+export function renderPresentationPreview(
+  sprites: Sprite[],
+  size: CanvasSize,
+  backgroundUrl?: string,
+): Promise<string> {
+  return withFrameStage(sprites, size, backgroundUrl, (stage) =>
+    renderScaled(
+      stage,
+      size,
+      PRESENTATION_PREVIEW_WIDTH,
+      "image/jpeg",
+      PRESENTATION_PREVIEW_QUALITY,
+    ),
+  );
+}
+
+// Draws the stage at twice `width`, then scales it down. Letting Konva draw
+// straight at a small scale renders text at a tiny font size, which comes out
+// jagged.
+function renderScaled(
+  stage: Konva.Stage,
+  size: CanvasSize,
   width: number,
   mimeType: string,
   quality?: number,
 ): string {
-  const isImage = source instanceof HTMLImageElement;
-  const sourceWidth = isImage ? source.naturalWidth : source.width;
-  const sourceHeight = isImage ? source.naturalHeight : source.height;
+  const source = stage.toCanvas({ pixelRatio: (2 * width) / size.width });
+  return downscaleToDataUrl(source, width, mimeType, quality);
+}
+
+function downscaleToDataUrl(
+  source: HTMLCanvasElement,
+  width: number,
+  mimeType: string,
+  quality?: number,
+): string {
   const canvas = document.createElement("canvas");
-  canvas.width = Math.min(width, sourceWidth);
-  canvas.height = Math.round((canvas.width * sourceHeight) / sourceWidth);
+  canvas.width = Math.min(width, source.width);
+  canvas.height = Math.round((canvas.width * source.height) / source.width);
   const ctx = canvas.getContext("2d")!;
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";

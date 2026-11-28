@@ -1,5 +1,6 @@
 import { RefObject, useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-import { presentationPreviewFrom } from "../helpers";
+import { Frame } from "../Frames/reducers/frames";
+import { CanvasSize, renderPresentationPreview } from "../helpers";
 import {
   classifySave,
   retryDelay,
@@ -17,6 +18,9 @@ import {
 // - leaving the page with unsaved changes asks for confirmation;
 // - leaving the editor (Home, another presentation) sends what is pending
 //   instead of dropping it.
+// After a save, when the first frame has changed, it also renders the
+// presentation preview (the home page card image) and uploads it to S3
+// through its own route, so a failed upload never holds up the frames.
 
 const DEBOUNCE_MS = 2000;
 
@@ -43,14 +47,15 @@ export function useSaveState(): SaveState {
 interface SaveJob {
   presentationId: string;
   frames: unknown;
-  // The first frame's thumbnail, which the presentation preview is made from.
-  firstThumbnail: string | undefined;
+  size: CanvasSize;
+  // The first frame, for the presentation preview. Its thumbnail is the
+  // change signal: the editor re-renders it whenever the frame changes.
+  first: { frame: Frame; thumbnail: string } | null;
 }
 
 async function postSave(body: {
   presentationId: string;
   frames: unknown;
-  previewImage?: string;
 }): Promise<number | null> {
   try {
     const res = await fetch("/api/presentations/save", {
@@ -66,7 +71,8 @@ async function postSave(body: {
 
 export function useAutosave(
   presentationId: string,
-  frames: { preview?: unknown }[],
+  frames: Frame[],
+  size: CanvasSize,
   // False until the presentation has loaded, so the default empty state is
   // never saved over the real one.
   hasLoadedRef: RefObject<boolean>,
@@ -77,9 +83,58 @@ export function useAutosave(
   const inFlight = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attempt = useRef(0);
-  // The first-frame thumbnail whose presentation preview was last saved, so
-  // the preview is only made and sent when frame 1 has changed.
+  // The first-frame thumbnail whose presentation preview was last uploaded,
+  // so the preview is only made and sent when frame 1 has changed.
   const savedPreviewOf = useRef<{ presentationId: string; thumbnail: string } | null>(null);
+  // The newest saved job whose preview hasn't been dealt with yet.
+  const previewWanted = useRef<SaveJob | null>(null);
+  const previewBusy = useRef(false);
+
+  // Uploads the presentation preview for the newest saved job, one upload at
+  // a time. A failed upload is tried again after the next successful save.
+  const syncPreview = useCallback(async () => {
+    if (previewBusy.current) return;
+    previewBusy.current = true;
+    try {
+      while (previewWanted.current) {
+        const job = previewWanted.current;
+        previewWanted.current = null;
+        if (!job.first) continue;
+        const saved = savedPreviewOf.current;
+        if (
+          saved?.presentationId === job.presentationId &&
+          saved.thumbnail === job.first.thumbnail
+        ) {
+          continue;
+        }
+        try {
+          const image = await renderPresentationPreview(
+            job.first.frame.sprites,
+            job.size,
+            job.first.frame.backgroundUrl,
+          );
+          const res = await fetch(
+            `/api/presentations/${job.presentationId}/preview`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ image }),
+            },
+          );
+          if (res.ok) {
+            savedPreviewOf.current = {
+              presentationId: job.presentationId,
+              thumbnail: job.first.thumbnail,
+            };
+          }
+        } catch {
+          // Not saved; the next successful save tries again.
+        }
+      }
+    } finally {
+      previewBusy.current = false;
+    }
+  }, []);
 
   const clearTimer = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -92,38 +147,15 @@ export function useAutosave(
     const job = pending.current;
     pending.current = null;
     inFlight.current = true;
-
-    const thumbnail = job.firstThumbnail;
-    const previewChanged =
-      !!thumbnail &&
-      (savedPreviewOf.current?.presentationId !== job.presentationId ||
-        savedPreviewOf.current.thumbnail !== thumbnail);
-    let previewImage: string | undefined;
-    if (previewChanged) {
-      try {
-        previewImage = await presentationPreviewFrom(thumbnail);
-      } catch {
-        // Save the frames regardless; the preview goes with a later save.
-      }
-    }
-
     const outcome = classifySave(
-      await postSave({
-        presentationId: job.presentationId,
-        frames: job.frames,
-        previewImage,
-      }),
+      await postSave({ presentationId: job.presentationId, frames: job.frames }),
     );
     inFlight.current = false;
 
     if (outcome === "saved") {
       attempt.current = 0;
-      if (previewImage) {
-        savedPreviewOf.current = {
-          presentationId: job.presentationId,
-          thumbnail: thumbnail!,
-        };
-      }
+      previewWanted.current = job;
+      void syncPreview();
       if (!pending.current) {
         setSaveState("idle");
       } else if (!timer.current) {
@@ -152,7 +184,7 @@ export function useAutosave(
     } else {
       setSaveState("failed");
     }
-  }, []);
+  }, [syncPreview]);
 
   // Queue a save after each change.
   useEffect(() => {
@@ -161,17 +193,20 @@ export function useAutosave(
       presentationId,
       // Thumbnails stay out of the saved frames: they're rebuilt on load
       // (useMissingThumbnails) and used to make up nearly all of the size.
-      // The first one becomes the presentation preview (see flush).
+      // The first frame becomes the presentation preview (see syncPreview).
       frames: frames.map(({ preview, ...frame }) => frame),
-      firstThumbnail:
-        typeof frames[0]?.preview === "string" ? frames[0].preview : undefined,
+      size,
+      first:
+        frames[0] && typeof frames[0].preview === "string"
+          ? { frame: frames[0], thumbnail: frames[0].preview }
+          : null,
     };
     // Signed out, the header keeps saying so until a save goes through,
     // rather than flickering to "saving" on every edit.
     if (saveState !== "signed_out") setSaveState("saving");
     clearTimer();
     timer.current = setTimeout(flush, DEBOUNCE_MS);
-  }, [frames, presentationId, hasLoadedRef, flush]);
+  }, [frames, size, presentationId, hasLoadedRef, flush]);
 
   // Leaving this presentation: send what is pending now instead of dropping
   // it with the debounce timer.

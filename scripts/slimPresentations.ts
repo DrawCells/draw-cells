@@ -1,19 +1,22 @@
 /**
- * One-off: shrinks stored presentations now that frame thumbnails aren't
- * saved with the frames and the presentation preview is small.
+ * One-off: slims stored presentations now that frame thumbnails aren't saved
+ * with the frames and presentation previews live in S3.
  *
  * - Removes `preview` from every frame in `frames`. The editor rebuilds frame
  *   thumbnails on load, and these base64 PNGs were ~99% of the column.
- * - Re-encodes `preview_image` (the home page thumbnail) as a 640px-wide
- *   JPEG, matching what the editor now saves.
+ * - Moves `preview_image` (the home page card image, an inline data URL) to
+ *   S3 as a 1280px JPEG, matching what the editor now uploads, and stores its
+ *   key in `preview_key`. See lib/presentationPreviews.ts.
  *
  *   npm run slim:presentations            # dry run: report only
- *   npm run slim:presentations -- --apply # write the changes
+ *   npm run slim:presentations -- --apply # upload and write the changes
  *
- * Runs against the project in .env.local (NEXT_PUBLIC_SUPABASE_URL and
- * SUPABASE_SECRET_KEY). Safe to re-run: rows already slim are skipped. A row
- * edited while the script runs is skipped rather than overwritten (the write
- * is conditional on updated_at); run it again to pick it up.
+ * Runs against the Supabase project in .env.local (NEXT_PUBLIC_SUPABASE_URL,
+ * SUPABASE_SECRET_KEY) and the S3 bucket in it (AWS_*). Needs the
+ * preview_key migration applied first. Safe to re-run: rows already slim are
+ * skipped. A row edited while the script runs is skipped rather than
+ * overwritten (the write is conditional on updated_at); run it again to pick
+ * it up.
  */
 import { createClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
@@ -22,41 +25,40 @@ import sharp from "sharp";
 dotenv.config({ path: ".env.local" });
 
 // Keep in step with PRESENTATION_PREVIEW_WIDTH and _QUALITY in src/helpers.ts.
-const THUMBNAIL_WIDTH = 640;
-const JPEG_QUALITY = 80;
+const PREVIEW_WIDTH = 1280;
+const JPEG_QUALITY = 85;
 
 const apply = process.argv.includes("--apply");
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.SUPABASE_SECRET_KEY;
-if (!url || !key) {
-  console.error("NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY must be set.");
-  process.exit(1);
-}
-const supabase = createClient(url, key, { auth: { persistSession: false } });
-
 const DATA_URL = /^data:image\/[a-z+]+;base64,/;
 
-async function shrinkPreview(preview: string): Promise<string | null> {
-  if (!DATA_URL.test(preview)) return null; // not a data URL: leave it
-  const input = Buffer.from(preview.replace(DATA_URL, ""), "base64");
-  const image = sharp(input);
-  const { width } = await image.metadata();
-  if (preview.startsWith("data:image/jpeg") && (width ?? 0) <= THUMBNAIL_WIDTH) {
-    return null; // already a thumbnail
-  }
-  const out = await image
+async function toPreviewJpeg(dataUrl: string): Promise<Buffer> {
+  const input = Buffer.from(dataUrl.replace(DATA_URL, ""), "base64");
+  return sharp(input)
     // Frames have a white backdrop; flatten anything transparent onto white.
     .flatten({ background: "#ffffff" })
-    .resize({ width: THUMBNAIL_WIDTH, withoutEnlargement: true })
+    .resize({ width: PREVIEW_WIDTH, withoutEnlargement: true })
     .jpeg({ quality: JPEG_QUALITY, mozjpeg: true })
     .toBuffer();
-  return `data:image/jpeg;base64,${out.toString("base64")}`;
 }
 
 const kb = (n: number) => `${Math.round(n / 1000)} KB`;
 
 async function run() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!url || !key) {
+    throw new Error("NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY must be set.");
+  }
+  if (!process.env.AWS_S3_BUCKET_NAME) {
+    throw new Error("AWS_S3_BUCKET_NAME (and the other AWS_* vars) must be set.");
+  }
+  // Imported after dotenv has run: lib/s3 reads its env when it loads.
+  const { previewKeyFor, uploadPreview } = await import(
+    "../lib/presentationPreviews"
+  );
+  const supabase = createClient(url, key, { auth: { persistSession: false } });
+
   console.log(`${apply ? "APPLYING" : "Dry run"} against ${url}\n`);
 
   const { data: ids, error } = await supabase
@@ -65,46 +67,63 @@ async function run() {
     .order("created_at");
   if (error) throw error;
 
-  let before = 0;
-  let after = 0;
+  let rowBytesBefore = 0;
+  let rowBytesAfter = 0;
+  let previewBytes = 0;
   let changed = 0;
+  let moved = 0;
   let skipped = 0;
 
   // One row at a time: some are several MB.
   for (const { id } of ids ?? []) {
     const { data: row, error: readError } = await supabase
       .from("presentations")
-      .select("id, frames, preview_image, updated_at")
+      .select("id, frames, preview_image, preview_key, updated_at")
       .eq("id", id)
       .single();
     if (readError) throw readError;
 
     const frames: any[] = Array.isArray(row.frames) ? row.frames : [];
-    const hadFramePreviews = frames.some((f) => f && "preview" in f);
+    const hadFramePreviews = frames.some(
+      (f) => f && typeof f === "object" && "preview" in f,
+    );
     const slimFrames = frames.map((f) => {
       if (!f || typeof f !== "object") return f;
       const { preview, ...rest } = f;
       return rest;
     });
-    const newPreview = row.preview_image
-      ? await shrinkPreview(row.preview_image)
-      : null;
 
-    const sizeBefore =
-      JSON.stringify(row.frames).length + (row.preview_image?.length ?? 0);
-    const sizeAfter =
-      JSON.stringify(slimFrames).length +
-      (newPreview ?? row.preview_image ?? "").length;
-    before += sizeBefore;
-    after += sizeAfter;
+    // A data URL with no key yet moves to S3. With a key already set, the
+    // inline copy is just dropped.
+    const inline: string | null = row.preview_image;
+    const toMove = !row.preview_key && !!inline && DATA_URL.test(inline);
+    const jpeg = toMove ? await toPreviewJpeg(inline!) : null;
+    const dropInline = !!inline && (!!jpeg || !!row.preview_key);
 
-    if (!hadFramePreviews && !newPreview) continue;
+    const before = JSON.stringify(row.frames).length + (inline?.length ?? 0);
+    const after =
+      JSON.stringify(slimFrames).length + (dropInline ? 0 : inline?.length ?? 0);
+    rowBytesBefore += before;
+    rowBytesAfter += after;
+    if (jpeg) previewBytes += jpeg.length;
+
+    if (!hadFramePreviews && !dropInline) continue;
     changed++;
-    console.log(`${id}: ${kb(sizeBefore)} -> ${kb(sizeAfter)}`);
+    if (jpeg) moved++;
+    console.log(
+      `${id}: row ${kb(before)} -> ${kb(after)}` +
+        (jpeg ? `, preview to S3 (${kb(jpeg.length)})` : ""),
+    );
 
     if (!apply) continue;
     const update: Record<string, unknown> = { frames: slimFrames };
-    if (newPreview) update.preview_image = newPreview;
+    if (jpeg) {
+      const previewKey = previewKeyFor(id, jpeg);
+      await uploadPreview(previewKey, jpeg);
+      update.preview_key = previewKey;
+    }
+    if (dropInline) update.preview_image = null;
+
     const { data: written, error: writeError } = await supabase
       .from("presentations")
       .update(update)
@@ -113,14 +132,16 @@ async function run() {
       .select("id");
     if (writeError) throw writeError;
     if (!written?.length) {
+      // An uploaded preview is content-addressed, so the re-run reuses it.
       skipped++;
       console.log(`  skipped: edited while the script ran`);
     }
   }
 
   console.log(
-    `\n${ids?.length ?? 0} presentations, ${changed} to slim. ` +
-      `Total ${kb(before)} -> ${kb(after)}.`,
+    `\n${ids?.length ?? 0} presentations, ${changed} to slim, ${moved} previews to move to S3.` +
+      `\nDatabase: ${kb(rowBytesBefore)} -> ${kb(rowBytesAfter)}.` +
+      ` S3: ${kb(previewBytes)} of previews.`,
   );
   if (apply && skipped) {
     console.log(`${skipped} skipped because they changed; run again.`);

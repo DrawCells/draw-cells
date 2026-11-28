@@ -147,11 +147,15 @@ function AnimationCanvas() {
   }, [presentationId, headerHeight, smallDrawerWidth, dispatch]);
 
   // DEBOUNCED SAVE TO DB, with retries and a sign-in prompt when it fails.
-  useAutosave(presentationId as string, framesList, hasLoadedRef);
+  const canvasSize = React.useMemo(
+    () => ({ width: canvasWidth, height: canvasHeight }),
+    [canvasWidth, canvasHeight],
+  );
+  useAutosave(presentationId as string, framesList, canvasSize, hasLoadedRef);
   useMissingThumbnails(
     presentationId as string,
     framesList,
-    { width: canvasWidth, height: canvasHeight },
+    canvasSize,
     hasLoadedRef,
   );
 
