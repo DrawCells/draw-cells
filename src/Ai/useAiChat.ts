@@ -4,227 +4,492 @@ import { useCallback, useRef, useState } from "react";
 import { useStore } from "react-redux";
 import { beginUndoGroup, endUndoGroup } from "../Frames/actions";
 import { setAiBusy } from "../Sidebars/actions";
+import {
+  builderBrief,
+  BuildOutcome,
+  ContentBlock,
+  ContentBlockParam,
+  isToolUse,
+  MessageParam,
+  parsePlan,
+  PLAN_NOT_APPROVED,
+  planResult,
+  stateBlock,
+  textOf,
+  ToolResultBlock,
+  ToolUseBlock,
+} from "./conversation";
 import { StoreLike } from "./dispatch";
 import { executeTool } from "./executor";
 import { projectPresentation } from "./stateProjection";
+import { SUBMIT_PLAN, SubmitPlanInput } from "./tools";
 
-// The agent loop. It runs here rather than on the server because the tools
-// mutate the Redux store, which only exists in the browser — the server route is
-// a stateless proxy that holds the API key. One turn is: send → model replies
-// with tool calls → dispatch them → send the results back → repeat until the
-// model stops calling tools.
+// The agent loops. They run here rather than on the server because the tools
+// read and mutate the Redux store, which only exists in the browser — the
+// server route is a stateless proxy that holds the API key and the prompts.
 //
-// Minimal local types instead of importing the Anthropic SDK: the SDK is a
-// server dependency and there is no reason to ship it to the browser.
+// A turn has two phases, each its own conversation:
+// - Planner (Opus 5.5): one long-running conversation for the whole chat. It
+//   looks things up with read-only tools and ends its turn by calling
+//   submit_plan, which shows the plan to the user instead of running.
+// - Builder (Sonnet 5.5): a fresh conversation per approved plan, briefed with
+//   the request and the plan. It runs the editing tools.
+// The planner learns what happened to its plan through the submit_plan
+// tool_result, sent with the user's next message.
+//
+// Both histories are append-only: nothing already sent is edited or removed.
+// The models tie their reasoning to the exact history it was written against.
 
-interface ToolUseBlock {
-  type: "tool_use";
-  id: string;
-  name: string;
-  input: any;
-}
-interface TextBlock {
-  type: "text";
-  text: string;
-}
-type ContentBlock = ToolUseBlock | TextBlock | { type: string; [k: string]: any };
-
-interface ApiMessage {
-  role: "user" | "assistant";
-  content: string | ContentBlock[];
+export interface PlanView {
+  summary: string;
+  steps: string[];
+  status: "pending" | "approved" | "revised";
 }
 
 export interface TranscriptEntry {
   id: string;
-  role: "user" | "assistant" | "tool" | "error";
+  role: "user" | "assistant" | "tool" | "error" | "plan";
   text: string;
+  plan?: PlanView;
 }
 
-// A turn is a bounded run, not an open-ended one. Hitting this stops cleanly
-// with a message rather than looping on the user's budget. Sized for a short
-// animation: search, place, then an add_frame + update_sprites round trip per
-// extra frame, with room left for the model to recover from an error or two.
-const MAX_ITERATIONS = 20;
+export type ChatPhase = "planning" | "building";
+
+interface PendingPlan {
+  entryId: string;
+  toolUseId: string;
+  plan: SubmitPlanInput;
+}
+
+// Turns are bounded runs, not open-ended ones. Hitting a limit stops cleanly
+// with a message rather than looping on the user's budget. The planner only
+// searches; the builder is sized for a short animation — place, then an
+// add_frame + update_sprites round trip per extra frame, with room to recover
+// from an error or two.
+const MAX_PLANNER_ITERATIONS = 12;
+const MAX_BUILDER_ITERATIONS = 25;
+
+const TOO_MANY_STEPS =
+  "That took more steps than I allow in one go. Tell me the next bit and I'll carry on.";
 
 // Abort reason that tells the running turn its history was thrown away.
 const RESET = "reset";
-
-const isToolUse = (b: ContentBlock): b is ToolUseBlock => b.type === "tool_use";
-const isText = (b: ContentBlock): b is TextBlock => b.type === "text";
 
 let entrySeq = 0;
 const nextEntryId = () => `e${++entrySeq}`;
 const nextTurnId = () =>
   `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+type ApiReply =
+  | { ok: true; content: ContentBlock[]; stopReason: string }
+  | { ok: false; message: string; isError: boolean };
+
 export function useAiChat() {
   const store = useStore() as unknown as StoreLike;
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
-  const [isBusy, setIsBusy] = useState(false);
+  const [phase, setPhase] = useState<ChatPhase | null>(null);
+  const [pendingPlan, setPendingPlan] = useState<PendingPlan | null>(null);
 
-  // The full API-shaped history, including tool_use / tool_result blocks. Kept
-  // in a ref rather than state: it is not rendered directly (the transcript is),
-  // and the loop below needs to read it synchronously between iterations.
-  const history = useRef<ApiMessage[]>([]);
+  // Not rendered directly, and read synchronously between iterations, so refs.
+  const planner = useRef<MessageParam[]>([]);
+  // tool_results owed to the planner: for submit_plan (decided once the user
+  // acts on the plan) and anything it called alongside it. Every tool_use
+  // needs a result, so they go at the start of its next user message.
+  const owed = useRef<ToolResultBlock[]>([]);
+  // What the user has asked for since the last build, for the builder's brief.
+  const requests = useRef<string[]>([]);
+  const pending = useRef<PendingPlan | null>(null);
 
-  // Set for the duration of a turn so the stop button can abort the in-flight
-  // request and short-circuit the loop.
+  // Set while a phase runs so the stop button can abort the in-flight request
+  // and short-circuit the loop.
   const abort = useRef<AbortController | null>(null);
 
-  const append = useCallback((role: TranscriptEntry["role"], text: string) => {
-    setTranscript((t) => [...t, { id: nextEntryId(), role, text }]);
+  const append = useCallback(
+    (role: TranscriptEntry["role"], text: string, plan?: PlanView) => {
+      const id = nextEntryId();
+      setTranscript((t) => [...t, { id, role, text, plan }]);
+      return id;
+    },
+    [],
+  );
+
+  const setPlanStatus = useCallback(
+    (entryId: string, status: PlanView["status"]) => {
+      setTranscript((t) =>
+        t.map((e) =>
+          e.id === entryId && e.plan
+            ? { ...e, plan: { ...e.plan, status } }
+            : e,
+        ),
+      );
+    },
+    [],
+  );
+
+  const setPending = useCallback((p: PendingPlan | null) => {
+    pending.current = p;
+    setPendingPlan(p);
   }, []);
+
+  const projectState = useCallback(
+    () =>
+      projectPresentation(store.getState().frames, {
+        canvas: store.getState().canvas,
+      }),
+    [store],
+  );
+
+  // One model request. Never throws for an API error — the caller decides how
+  // to end the turn — but an aborted fetch still rejects.
+  const callModel = useCallback(
+    async (
+      apiPhase: "plan" | "build",
+      messages: MessageParam[],
+      signal: AbortSignal,
+      turnId: string,
+      iteration: number,
+    ): Promise<ApiReply> => {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phase: apiPhase, messages, turnId, iteration }),
+        signal,
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        return {
+          ok: false,
+          isError: true,
+          message: data?.error ?? "The assistant failed to respond.",
+        };
+      }
+      if (data?.refusal) {
+        return { ok: false, isError: false, message: data.message };
+      }
+      return {
+        ok: true,
+        content: data?.content ?? [],
+        stopReason: data?.stop_reason,
+      };
+    },
+    [],
+  );
+
+  // Runs the tool calls of one assistant message in order: each may dispatch
+  // into the store, and the next call's decisions depend on the result. Every
+  // tool_use gets a result even if the user stops part-way — an unanswered one
+  // makes the history invalid and the next request would be rejected.
+  const runTools = useCallback(
+    async (calls: ToolUseBlock[], stopped: () => boolean) => {
+      const results: ToolResultBlock[] = [];
+      for (const call of calls) {
+        if (stopped()) {
+          results.push({
+            type: "tool_result",
+            tool_use_id: call.id,
+            content: "The user stopped the turn before this ran.",
+            is_error: true,
+          });
+          continue;
+        }
+        append("tool", describeToolCall(call));
+        const outcome = await executeTool(store, call.name, call.input);
+        results.push({
+          type: "tool_result",
+          tool_use_id: call.id,
+          content: outcome.content,
+          ...(outcome.isError ? { is_error: true } : {}),
+        });
+      }
+      return results;
+    },
+    [append, store],
+  );
+
+  // Starts a phase: one abort controller, the phase indicator, and cleanup.
+  const runPhase = useCallback(
+    async (
+      which: ChatPhase,
+      body: (ctx: {
+        signal: AbortSignal;
+        stopped: () => boolean;
+        wasReset: () => boolean;
+        turnId: string;
+      }) => Promise<void>,
+    ) => {
+      const controller = new AbortController();
+      abort.current = controller;
+      setPhase(which);
+      const stopped = () => controller.signal.aborted;
+      // A reset aborts too, but it has already emptied the histories — writing
+      // this turn's tail into them would leave orphaned tool results behind.
+      const wasReset = () => controller.signal.reason === RESET;
+      try {
+        await body({
+          signal: controller.signal,
+          stopped,
+          wasReset,
+          turnId: nextTurnId(),
+        });
+      } catch (error: any) {
+        // An aborted fetch is the stop button doing its job, not a failure.
+        if (!stopped()) append("error", error?.message ?? "Something went wrong.");
+      } finally {
+        if (stopped() && !wasReset()) append("tool", "Stopped.");
+        if (abort.current === controller) abort.current = null;
+        setPhase(null);
+      }
+    },
+    [append],
+  );
+
+  const runPlanner = useCallback(
+    () =>
+      runPhase("planning", async ({ signal, stopped, wasReset, turnId }) => {
+        let lastState: string | null = null;
+        for (let i = 0; i < MAX_PLANNER_ITERATIONS; i++) {
+          const reply = await callModel(
+            "plan",
+            planner.current,
+            signal,
+            turnId,
+            i,
+          );
+          if (wasReset()) return;
+          if (!reply.ok) {
+            append(reply.isError ? "error" : "assistant", reply.message);
+            return;
+          }
+
+          planner.current = [
+            ...planner.current,
+            { role: "assistant", content: reply.content },
+          ];
+          const text = textOf(reply.content);
+          if (text) append("assistant", text);
+
+          const calls = reply.content.filter(isToolUse);
+          if (reply.stopReason !== "tool_use" || calls.length === 0) return;
+
+          const planCall = calls.find((c) => c.name === SUBMIT_PLAN);
+          const plan = planCall ? parsePlan(planCall.input) : null;
+          const lookups = calls.filter((c) => c !== planCall);
+          const results = await runTools(lookups, stopped);
+          if (wasReset()) return;
+
+          if (planCall && plan && !stopped()) {
+            // The plan's own result waits for the user; the lookups' results
+            // go with it.
+            owed.current = results;
+            const entryId = append("plan", plan.summary, {
+              summary: plan.summary,
+              steps: plan.steps,
+              status: "pending",
+            });
+            setPending({ entryId, toolUseId: planCall.id, plan });
+            return;
+          }
+          if (planCall) {
+            results.push({
+              type: "tool_result",
+              tool_use_id: planCall.id,
+              content: stopped()
+                ? "The user stopped the turn before the plan was shown."
+                : "Invalid plan: it needs a summary, at least one step, and builder_notes.",
+              is_error: true,
+            });
+          }
+
+          if (stopped()) {
+            // Sent with the user's next message.
+            owed.current = results;
+            return;
+          }
+
+          // Lookups don't change the canvas, but the user may have.
+          const state = projectState();
+          const content: ContentBlockParam[] = [...results];
+          if (state !== lastState) {
+            lastState = state;
+            content.push(stateBlock(state));
+          }
+          planner.current = [...planner.current, { role: "user", content }];
+        }
+        append("error", TOO_MANY_STEPS);
+      }),
+    [append, callModel, projectState, runPhase, runTools, setPending],
+  );
 
   const send = useCallback(
     async (userText: string) => {
       const trimmed = userText.trim();
-      if (!trimmed || isBusy) return;
+      if (!trimmed || phase) return;
 
       append("user", trimmed);
-      history.current = [
-        ...history.current,
-        { role: "user", content: trimmed },
-      ];
-      setIsBusy(true);
-      // The whole turn is one undo step, and the editor stays locked for its
-      // duration so the user's own edits cannot fold into that step or move
-      // things between the model reading the canvas and acting on it.
-      store.dispatch(setAiBusy(true));
-      store.dispatch(beginUndoGroup());
 
-      const controller = new AbortController();
-      // Correlates this turn's requests in the server's usage log.
-      const turnId = nextTurnId();
-      abort.current = controller;
-      const stopped = () => controller.signal.aborted;
-      // A reset aborts too, but it has already emptied the history — writing
-      // this turn's tail into it would leave orphaned tool results behind.
-      const wasReset = () => controller.signal.reason === RESET;
-
-      try {
-        for (let i = 0; i < MAX_ITERATIONS; i++) {
-          // Re-projected every iteration rather than captured once at the start
-          // of the turn, so the model sees its own edits — and anything the user
-          // changed on the canvas mid-turn.
-          const presentationState = projectPresentation(
-            store.getState().frames,
-            { canvas: store.getState().canvas },
-          );
-
-          const res = await fetch("/api/chat", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              messages: history.current,
-              presentationState,
-              turnId,
-              iteration: i,
-            }),
-            signal: controller.signal,
-          });
-
-          const data = await res.json();
-
-          if (!res.ok) {
-            append("error", data?.error ?? "The assistant failed to respond.");
-            return;
-          }
-          if (data.refusal) {
-            append("assistant", data.message);
-            return;
-          }
-
-          const content: ContentBlock[] = data.content ?? [];
-          history.current = [
-            ...history.current,
-            { role: "assistant", content },
-          ];
-
-          for (const block of content) {
-            if (isText(block) && block.text.trim()) {
-              append("assistant", block.text.trim());
-            }
-          }
-
-          const toolUses = content.filter(isToolUse);
-          if (data.stop_reason !== "tool_use" || toolUses.length === 0) return;
-
-          // Execute sequentially: each one dispatches into the store, and the
-          // next call's placement decisions depend on the resulting state.
-          const results = [];
-          for (const call of toolUses) {
-            // Every tool_use needs a result even when the user stops mid-run —
-            // an unanswered one makes the whole history invalid, so the next
-            // message the user sends would be rejected by the API.
-            if (stopped()) {
-              results.push({
-                type: "tool_result" as const,
-                tool_use_id: call.id,
-                content: "The user stopped the turn before this ran.",
-                is_error: true,
-              });
-              continue;
-            }
-            append("tool", describeToolCall(call));
-            const outcome = await executeTool(store, call.name, call.input);
-            results.push({
-              type: "tool_result" as const,
-              tool_use_id: call.id,
-              content: outcome.content,
-              ...(outcome.isError ? { is_error: true } : {}),
-            });
-          }
-
-          if (wasReset()) return;
-
-          // All results go back in ONE user message. Splitting them across
-          // several messages trains the model out of making parallel calls.
-          history.current = [
-            ...history.current,
-            { role: "user", content: results },
-          ];
-
-          if (stopped()) return;
-        }
-
-        append(
-          "error",
-          "That took more steps than I allow in one turn. Tell me the next bit and I'll carry on.",
-        );
-      } catch (error: any) {
-        // An aborted fetch is the stop button doing its job, not a failure.
-        if (!stopped()) {
-          append("error", error?.message ?? "Something went wrong.");
-        }
-      } finally {
-        if (stopped() && !wasReset()) append("tool", "Stopped.");
-        if (abort.current === controller) abort.current = null;
-        store.dispatch(endUndoGroup());
-        store.dispatch(setAiBusy(false));
-        setIsBusy(false);
+      // Typing instead of approving means "change the plan" (or "never mind").
+      const open = pending.current;
+      if (open) {
+        owed.current = [
+          ...owed.current,
+          {
+            type: "tool_result",
+            tool_use_id: open.toolUseId,
+            content: PLAN_NOT_APPROVED,
+          },
+        ];
+        setPlanStatus(open.entryId, "revised");
+        setPending(null);
       }
+
+      requests.current = [...requests.current, trimmed];
+      const state = projectState();
+      planner.current = [
+        ...planner.current,
+        {
+          role: "user",
+          // Tool results first: they answer the planner's previous message.
+          content: [
+            ...owed.current,
+            { type: "text", text: trimmed },
+            stateBlock(state),
+          ],
+        },
+      ];
+      owed.current = [];
+
+      await runPlanner();
     },
-    [append, isBusy, store],
+    [append, phase, projectState, runPlanner, setPending, setPlanStatus],
   );
 
-  // Ends the turn where it stands. Tool calls that already ran stay applied to
-  // the canvas — the user can undo them — and the history is left in a shape the
-  // next message can continue from.
+  const approve = useCallback(async () => {
+    const open = pending.current;
+    if (!open || phase) return;
+    setPlanStatus(open.entryId, "approved");
+    setPending(null);
+
+    const brief = builderBrief(open.plan, requests.current);
+    requests.current = [];
+
+    let outcome: BuildOutcome = { kind: "failed", error: "it didn't start" };
+    const reports: string[] = [];
+
+    // The whole build is one undo step, and the editor stays locked for its
+    // duration so the user's own edits cannot fold into that step or move
+    // things between the model reading the canvas and acting on it.
+    store.dispatch(setAiBusy(true));
+    store.dispatch(beginUndoGroup());
+    try {
+      await runPhase("building", async ({ signal, stopped, wasReset, turnId }) => {
+        // Overwritten below; this is what's left if a request throws.
+        outcome = { kind: "failed", error: "the connection to the assistant failed" };
+        let lastState = projectState();
+        let builder: MessageParam[] = [
+          {
+            role: "user",
+            content: [{ type: "text", text: brief }, stateBlock(lastState)],
+          },
+        ];
+        try {
+          for (let i = 0; i < MAX_BUILDER_ITERATIONS; i++) {
+            const reply = await callModel("build", builder, signal, turnId, i);
+            if (wasReset()) return;
+            if (!reply.ok) {
+              append(reply.isError ? "error" : "assistant", reply.message);
+              outcome = { kind: "failed", error: reply.message };
+              return;
+            }
+
+            builder = [...builder, { role: "assistant", content: reply.content }];
+            const text = textOf(reply.content);
+            if (text) {
+              append("assistant", text);
+              reports.push(text);
+            }
+
+            const calls = reply.content.filter(isToolUse);
+            if (reply.stopReason !== "tool_use" || calls.length === 0) {
+              outcome = { kind: "done", report: reports.join("\n\n") };
+              return;
+            }
+
+            const results = await runTools(calls, stopped);
+            if (wasReset() || stopped()) return;
+
+            // A fresh state only when the canvas changed, so read-only calls
+            // (searches) don't grow the history.
+            const state = projectState();
+            const content: ContentBlockParam[] = [...results];
+            if (state !== lastState) {
+              lastState = state;
+              content.push(stateBlock(state));
+            }
+            builder = [...builder, { role: "user", content }];
+          }
+          append("error", TOO_MANY_STEPS);
+          outcome = { kind: "stopped", report: reports.join("\n\n") };
+        } finally {
+          if (stopped()) outcome = { kind: "stopped", report: reports.join("\n\n") };
+        }
+      });
+    } finally {
+      store.dispatch(endUndoGroup());
+      store.dispatch(setAiBusy(false));
+    }
+
+    // A reset has already thrown the planner's history away.
+    if (planner.current.length === 0) return;
+    owed.current = [
+      ...owed.current,
+      {
+        type: "tool_result",
+        tool_use_id: open.toolUseId,
+        content: planResult(outcome),
+      },
+    ];
+  }, [
+    append,
+    callModel,
+    phase,
+    projectState,
+    runPhase,
+    runTools,
+    setPending,
+    setPlanStatus,
+    store,
+  ]);
+
+  // Ends the running phase where it stands. Tool calls that already ran stay
+  // applied to the canvas — the user can undo them — and the histories are left
+  // in a shape the next message can continue from.
   const stop = useCallback(() => {
     abort.current?.abort();
   }, []);
 
   const reset = useCallback(() => {
     abort.current?.abort(RESET);
-    history.current = [];
+    planner.current = [];
+    owed.current = [];
+    requests.current = [];
+    setPending(null);
     setTranscript([]);
-  }, []);
+  }, [setPending]);
 
-  return { transcript, isBusy, send, stop, reset };
+  return {
+    transcript,
+    phase,
+    isBusy: phase !== null,
+    hasPendingPlan: pendingPlan !== null,
+    send,
+    approve,
+    stop,
+    reset,
+  };
 }
 
 function describeToolCall(call: ToolUseBlock): string {
-  const input = call.input ?? {};
+  const input = (call.input ?? {}) as Record<string, any>;
   switch (call.name) {
     case "search_sprites":
       return `Searching for “${input.query}”…`;

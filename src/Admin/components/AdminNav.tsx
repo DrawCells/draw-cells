@@ -8,6 +8,7 @@ import React from "react";
 const TABS = [
   { href: "/admin", label: "Users" },
   { href: "/admin/feedback", label: "Feedback" },
+  { href: "/admin/ai", label: "AI prompts" },
 ];
 
 export default function AdminNav() {

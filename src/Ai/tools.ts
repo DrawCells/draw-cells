@@ -21,6 +21,7 @@ export const GROUP_SPRITES = "group_sprites";
 export const UNGROUP_SPRITES = "ungroup_sprites";
 export const LIST_BACKGROUNDS = "list_backgrounds";
 export const SET_FRAME_BACKGROUND = "set_frame_background";
+export const SUBMIT_PLAN = "submit_plan";
 
 export interface SearchSpritesInput {
   query: string;
@@ -131,10 +132,10 @@ export const AI_TOOLS = [
     description:
       "Search the sprite catalogue by name or tag (e.g. 'neuron', 'mitochondrion', " +
       "'virus'). Returns matching sprites with the image_url needed by add_sprite, " +
-      "and any variants the sprite comes in. You MUST call this before every " +
-      "add_sprite and use an image_url exactly as returned — never invent, guess, " +
-      "or modify one. If a search returns nothing useful, try a broader biological " +
-      "term before giving up.",
+      "and any variants the sprite comes in. Every add_sprite needs an image_url " +
+      "copied exactly from a search result — this conversation's, or one quoted in " +
+      "an approved plan — never invented, guessed, or modified. If a search returns " +
+      "nothing useful, try a broader biological term before giving up.",
     input_schema: {
       type: "object" as const,
       properties: {
@@ -441,4 +442,58 @@ export const AI_TOOLS = [
       required: ["path"],
     },
   },
+];
+
+export interface SubmitPlanInput {
+  summary: string;
+  steps: string[];
+  builder_notes: string;
+}
+
+// The planner's way of handing a plan to the user. The browser doesn't run it:
+// it ends the planner's turn and shows the plan with an Approve button. Its
+// tool_result is sent later, once the user has approved it (with the builder's
+// report) or asked for changes.
+export const SUBMIT_PLAN_TOOL = {
+  name: SUBMIT_PLAN,
+  description:
+    "Propose a plan for changing the presentation. The user sees the summary " +
+    "and steps and either approves the plan — a builder then carries it out " +
+    "with the editing tools — or asks for changes. Call it once, as the last " +
+    "thing you do, and only when the request needs canvas changes.",
+  input_schema: {
+    type: "object" as const,
+    properties: {
+      summary: {
+        type: "string",
+        description: "One sentence describing the result, shown above the steps.",
+      },
+      steps: {
+        type: "array",
+        items: { type: "string" },
+        minItems: 1,
+        description:
+          "What will happen, in order, in plain language the user understands. " +
+          "No coordinates, handles or URLs.",
+      },
+      builder_notes: {
+        type: "string",
+        description:
+          "Everything the builder needs to carry the plan out without searching " +
+          "again: exact image_urls and variants, positions and sizes, handles of " +
+          "sprites to change, which frame each change goes in, animation " +
+          "settings. Not shown to the user.",
+      },
+    },
+    required: ["summary", "steps", "builder_notes"],
+  },
+};
+
+// Read-only tools are the only ones the planner may run: it looks things up to
+// make the plan concrete, but never touches the canvas.
+const READ_ONLY_TOOLS: readonly string[] = [SEARCH_SPRITES, LIST_BACKGROUNDS];
+
+export const PLANNER_TOOLS = [
+  ...AI_TOOLS.filter((t) => READ_ONLY_TOOLS.includes(t.name)),
+  SUBMIT_PLAN_TOOL,
 ];

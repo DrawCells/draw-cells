@@ -4,6 +4,7 @@ import { getAdminUser } from "../../lib/auth";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { FEEDBACK_STATUSES, FeedbackStatus } from "../Feedback/types";
 import { isFeatureFlag } from "../FeatureFlags/flags";
+import { isAiPromptKey } from "../Ai/prompts";
 
 // The feedback table is RLS deny-all, so these go through the secret-key
 // client — the admin check here is the only thing guarding them.
@@ -86,4 +87,43 @@ export async function revokeFlagFromUser(key: string, userId: string) {
     return { success: false };
   }
   return { success: true };
+}
+
+// ---------------------------------------------------------------------------
+// AI chat prompts (/admin/ai). Each save appends a version to ai_prompts; the
+// chat uses the latest one from its next request on.
+// ---------------------------------------------------------------------------
+
+const MAX_PROMPT_CHARS = 100_000; // matches the table's check constraint
+
+export async function saveAiPrompt(key: string, content: string) {
+  const admin = await getAdminUser();
+  if (
+    !admin ||
+    !isAiPromptKey(key) ||
+    typeof content !== "string" ||
+    !content.trim() ||
+    content.length > MAX_PROMPT_CHARS
+  ) {
+    return { success: false as const };
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from("ai_prompts")
+    .insert({ key, content, created_by: admin.uid })
+    .select("id, created_at")
+    .single();
+  if (error || !data) {
+    console.error("Failed to save AI prompt", error);
+    return { success: false as const };
+  }
+  return {
+    success: true as const,
+    version: {
+      id: data.id as number,
+      content,
+      createdAt: data.created_at as string,
+      author: admin.email ?? null,
+    },
+  };
 }
