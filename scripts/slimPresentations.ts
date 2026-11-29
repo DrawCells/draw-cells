@@ -10,9 +10,11 @@
  *
  *   npm run slim:presentations            # dry run: report only
  *   npm run slim:presentations -- --apply # upload and write the changes
+ *   npm run slim:presentations -- --env-file .env [--apply]
  *
- * Runs against the Supabase project in .env.local (NEXT_PUBLIC_SUPABASE_URL,
- * SUPABASE_SECRET_KEY) and the S3 bucket in it (AWS_*). Needs the
+ * Runs against the Supabase project in the env file (NEXT_PUBLIC_SUPABASE_URL,
+ * SUPABASE_SECRET_KEY) and the S3 bucket in it (AWS_*). The env file is
+ * .env.local unless --env-file names another one. Needs the
  * preview_key migration applied first. Safe to re-run: rows already slim are
  * skipped. A row edited while the script runs is skipped rather than
  * overwritten (the write is conditional on updated_at); run it again to pick
@@ -20,9 +22,21 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
+import path from "path";
 import sharp from "sharp";
 
-dotenv.config({ path: ".env.local" });
+function argValue(flag: string): string | undefined {
+  const i = process.argv.indexOf(flag);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+}
+
+const envFile = argValue("--env-file") ?? ".env.local";
+// override: the env file decides the target, not whatever the shell exported.
+const loaded = dotenv.config({ path: path.resolve(envFile), override: true });
+if (loaded.error) {
+  console.error(`Couldn't read ${envFile}: ${loaded.error.message}`);
+  process.exit(1);
+}
 
 // Keep in step with PRESENTATION_PREVIEW_WIDTH and _QUALITY in src/helpers.ts.
 const PREVIEW_WIDTH = 1280;
@@ -59,7 +73,10 @@ async function run() {
   );
   const supabase = createClient(url, key, { auth: { persistSession: false } });
 
-  console.log(`${apply ? "APPLYING" : "Dry run"} against ${url}\n`);
+  console.log(
+    `${apply ? "APPLYING" : "Dry run"} against ${url} (from ${envFile}),` +
+      ` bucket ${process.env.AWS_S3_BUCKET_NAME}\n`,
+  );
 
   const { data: ids, error } = await supabase
     .from("presentations")
