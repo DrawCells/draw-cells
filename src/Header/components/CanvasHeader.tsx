@@ -8,7 +8,6 @@ import {
   AppBar,
   Box,
   Button,
-  CircularProgress,
   IconButton,
   TextField,
   Toolbar,
@@ -27,6 +26,7 @@ import { useFeatureFlag } from "../../FeatureFlags/FeatureFlagsProvider";
 import State from "../../stateInterface";
 import ExportVideo from "./ExportVideo";
 import FeedbackButton from "../../Feedback/components/FeedbackButton";
+import SaveIndicator from "./SaveIndicator";
 
 // interface HeaderProps {
 // }
@@ -36,9 +36,6 @@ const CanvasHeader = () => {
   const dispatch = useDispatch();
   const router = useRouter();
   const presentationTitle = useSelector((state: State) => state.frames.title);
-  const isFramesSaving = useSelector(
-    (state: State) => state.frames.isFramesSaving,
-  );
   const [isTitleEditing, setIsTitleEditing] = useState(false);
   const [currentTitle, setCurrentTitle] = useState(presentationTitle);
   const { id: presentationId } = useParams<{ id: string }>();
@@ -138,9 +135,7 @@ const CanvasHeader = () => {
               </IconButton>
             </>
           )}
-          {isFramesSaving && (
-            <CircularProgress size={16} sx={{ ml: 2, color: "white" }} />
-          )}
+          <SaveIndicator />
         </Box>
         <Tooltip title="Undo (⌘Z)">
           <span>

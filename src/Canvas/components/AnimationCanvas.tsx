@@ -22,7 +22,6 @@ import {
   loadInitialData,
   setCurrentSprite,
   setFramePreview,
-  setIsFramesSaving,
   SpritePatch,
   ungroupSpritesByIds,
   unselectAllSprites,
@@ -41,8 +40,10 @@ import CanvasSprite from "../../Sprites/CanvasSprite";
 import CanvasText from "../../Sprites/CanvasText";
 import CanvasArrow from "../../Sprites/CanvasArrow";
 import State from "../../stateInterface";
-import { renderFrameToDataUrl, loadSpriteImage } from "../../helpers";
+import { renderFrameThumbnail, loadSpriteImage } from "../../helpers";
 import { zoomIn, zoomOut } from "../actions";
+import { useAutosave } from "../useAutosave";
+import { useMissingThumbnails } from "../useMissingThumbnails";
 import AnimationCanvasPreview from "./AnimationCanvasPreview";
 import ContextMenu from "./ContextMenu";
 import { CustomDragLayer } from "./CustomDragLayer";
@@ -184,7 +185,6 @@ function AnimationCanvas() {
     (state: State) => state.frames.currentFrame.backgroundUrl,
   );
   const framesList = useSelector((state: State) => state.frames.frames);
-  const user = useSelector((state: State) => state.home.user);
   const nextFrame = useSelector((state: State) => state.frames.nextFrame);
 
   const isAnimationPreviewModalOpen = useSelector(
@@ -233,30 +233,18 @@ function AnimationCanvas() {
     getData();
   }, [presentationId, dispatch]);
 
-  // DEBOUNCED SAVE TO DB
-  useEffect(() => {
-    // Don't save until the initial load has populated the store, otherwise
-    // a save scheduled on mount would overwrite the saved frames with the
-    // default empty state.
-    if (!hasLoadedRef.current) return;
-    dispatch(setIsFramesSaving(true));
-    const t = setTimeout(async () => {
-      await fetch("/api/presentations/save", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          presentationId,
-          frames: framesList,
-          userId: user?.uid,
-          previewImage: framesList[0]?.preview,
-        }),
-      });
-      dispatch(setIsFramesSaving(false));
-    }, 2000);
-    return () => {
-      clearTimeout(t);
-    };
-  }, [framesList, presentationId, user, dispatch]);
+  // DEBOUNCED SAVE TO DB, with retries and a sign-in prompt when it fails.
+  const canvasSize = React.useMemo(
+    () => ({ width: canvasWidth, height: canvasHeight }),
+    [canvasWidth, canvasHeight],
+  );
+  useAutosave(presentationId as string, framesList, canvasSize, hasLoadedRef);
+  useMissingThumbnails(
+    presentationId as string,
+    framesList,
+    canvasSize,
+    hasLoadedRef,
+  );
 
   // Get bg from db
   useEffect(() => {
@@ -289,7 +277,7 @@ function AnimationCanvas() {
       console.log("Debounced preview save triggered");
       if (!currentFrameId) return;
       console.log("Rendering frame to data URL");
-      const dataUrl = await renderFrameToDataUrl(
+      const dataUrl = await renderFrameThumbnail(
         sprites,
         { width: canvasWidth, height: canvasHeight },
         currentFrameBgUrl,

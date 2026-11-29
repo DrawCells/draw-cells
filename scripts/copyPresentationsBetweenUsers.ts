@@ -2,10 +2,11 @@
  * Copies presentations from one user to another inside the same Supabase
  * project.
  *
- * A presentation row is self-contained: `frames` references sprites by their
- * global storage path (sprites/…), and `preview_image` is an inlined data URL.
- * Nothing in the row is scoped to the owner, so handing a copy to another user
- * needs no asset work — only a row insert under the new user_id.
+ * A presentation row is nearly self-contained: `frames` references sprites by
+ * their global storage path (sprites/…), and `preview_image` (older rows) is
+ * an inlined data URL. The one exception is the preview in S3 (`preview_key`):
+ * it sits under the presentation's own prefix and is deleted with it, so each
+ * copy gets its own copy of the file.
  *
  * Copies are NEW rows: a fresh id, and firebase_id left null (it is unique and
  * belongs to the original). `created_at` is copied verbatim so the target's
@@ -32,12 +33,13 @@
  *   --apply            Perform the insert. Without it, prints the plan and exits.
  */
 
+import { randomUUID } from "crypto";
 import dotenv from "dotenv";
 import path from "path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const TABLE = "presentations";
-const COLUMNS = "id, title, preview_image, frames, created_at";
+const COLUMNS = "id, title, preview_image, preview_key, frames, created_at";
 const DEFAULT_BATCH = 500;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,6 +48,7 @@ type PresentationRow = {
   id: string;
   title: string;
   preview_image: string | null;
+  preview_key: string | null;
   frames: unknown[];
   created_at: string;
 };
@@ -269,12 +272,15 @@ async function main() {
     );
   }
 
-  // New id and firebase_id (unique, belongs to the original) are left to the
-  // column defaults; everything else rides along unchanged.
-  const inserts = toCopy.map((row) => ({
+  // A fresh id (chosen here, so the S3 preview can be copied under it) and
+  // firebase_id left to its default (unique, belongs to the original);
+  // everything else rides along unchanged.
+  const inserts: Record<string, unknown>[] = toCopy.map((row) => ({
+    id: randomUUID(),
     user_id: target.id,
     title: row.title,
     preview_image: row.preview_image,
+    preview_key: null,
     frames: row.frames,
     created_at: row.created_at,
   }));
@@ -282,6 +288,19 @@ async function main() {
   if (!apply) {
     console.log("\nDry run — re-run with --apply to copy.");
     return;
+  }
+
+  const withPreview = toCopy.filter((row) => row.preview_key).length;
+  if (withPreview > 0) {
+    const { copyPreview } = await import("../lib/presentationPreviews");
+    for (const [i, row] of toCopy.entries()) {
+      if (!row.preview_key) continue;
+      inserts[i].preview_key = await copyPreview(
+        row.preview_key,
+        inserts[i].id as string,
+      );
+    }
+    console.log(`  copied ${withPreview} preview(s) in S3`);
   }
 
   const batches = chunk(inserts, batch);
