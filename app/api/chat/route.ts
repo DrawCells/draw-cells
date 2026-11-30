@@ -24,7 +24,9 @@ import { AI_TOOLS, PLANNER_TOOLS } from "../../../src/Ai/tools";
 // - build: once the user approves, Claude Sonnet 5.5 carries the plan out with
 //   the editing tools.
 
-// Planner requests at high effort can think for a while.
+// Planner requests at high effort can think for a while. 300s needs Fluid
+// Compute (vercel.json "fluid": true); without it the Hobby plan caps at 60s
+// and the deploy fails.
 export const maxDuration = 300;
 
 type Phase = "plan" | "build";
