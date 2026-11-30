@@ -1,7 +1,7 @@
 import { IconButton, Typography, useTheme } from '@mui/material';
 import React, { ReactElement } from 'react';
 import { useSelector } from 'react-redux';
-import { bottomDrawerHeight, leftDrawerWidth, rightDrawerWidth } from '../../constants';
+import { bottomDrawerHeight, leftDrawerWidth, rightDrawerAssistantWidth, rightDrawerWidth } from '../../constants';
 import State from '../../stateInterface';
 
 interface BaseSidebarProps {
@@ -9,7 +9,8 @@ interface BaseSidebarProps {
   toggleOpen: () => void,
   children: any,
   iconRenderer: () => any,
-  anchor: 'bottom' | 'right' | 'left',
+  // The right sidebar has its own component (PropertiesSidebar).
+  anchor: 'bottom' | 'left',
   additionalTitle?: string | ReactElement | undefined
 }
 
@@ -17,13 +18,11 @@ export default function BaseSidebar({isOpen, toggleOpen, children, iconRenderer,
   const theme = useTheme()
   const isSpritesSidebarOpen: boolean = useSelector((state: State) => state.sidebars.isSpritesOpen)
   const isPropertiesSidebarOpen: boolean = useSelector((state: State) => state.sidebars.isPropertiesOpen)
+  const rightPanelTab = useSelector((state: State) => state.sidebars.rightPanelTab)
+  const rightOpenWidth = rightPanelTab === 'assistant' ? rightDrawerAssistantWidth : rightDrawerWidth
 
   const leftIconStyle = {
     right: 0,
-    top: 0,
-  }
-  const rightIconStyle = {
-    left: 0,
     top: 0,
   }
 
@@ -41,23 +40,13 @@ export default function BaseSidebar({isOpen, toggleOpen, children, iconRenderer,
       transition: 'width 0.3s ease-out',
       zIndex: 5,
     }
-  } else if (anchor === 'right') {
-    styles = {
-      top: 0,
-      right: 0,
-      height: '100%',
-      width: isOpen ? rightDrawerWidth : smallDrawerWidth,
-      borderLeft: 'solid 1px #ddd',
-      transition: 'width 0.3s ease-out',
-      zIndex: 5,
-    }
   } else if (anchor === 'bottom') {
     styles = {
       bottom: 0,
       left: 0,
       right: 20,
       height: isOpen ? bottomDrawerHeight : smallDrawerWidth,
-      width: `calc(100% - ${(isPropertiesSidebarOpen ? rightDrawerWidth : smallDrawerWidth) + (isSpritesSidebarOpen ? leftDrawerWidth : smallDrawerWidth)}px)`,
+      width: `calc(100% - ${(isPropertiesSidebarOpen ? rightOpenWidth : smallDrawerWidth) + (isSpritesSidebarOpen ? leftDrawerWidth : smallDrawerWidth)}px)`,
       marginLeft: (isSpritesSidebarOpen ? leftDrawerWidth : smallDrawerWidth),
       borderTop: 'solid 1px #ddd',
       transition: 'height 0.3s ease-out, margin 0.3s ease-out, width 0.3s ease-out',
@@ -65,7 +54,7 @@ export default function BaseSidebar({isOpen, toggleOpen, children, iconRenderer,
     }
   }
 
-  const marginStyle = anchor === 'left' ? {marginRight: 40} : (anchor === 'right' ? {marginLeft: 40} : {marginTop: 0})
+  const marginStyle = anchor === 'left' ? {marginRight: 40} : {marginTop: 0}
 
   return <>
     <div
@@ -75,11 +64,10 @@ export default function BaseSidebar({isOpen, toggleOpen, children, iconRenderer,
         ...styles
       }}
     >
-      <div style={{position: 'absolute', ...(anchor === "left" || anchor === "bottom" ? leftIconStyle : rightIconStyle)}}>
+      <div style={{position: 'absolute', ...leftIconStyle}}>
         <IconButton onClick={toggleOpen} size="large">
           {iconRenderer()}
         </IconButton>
-        {anchor === 'right' && (<Typography variant="subtitle1" style={{transform: 'rotate(-90deg)', position: 'absolute', top: 70, left: -14}}>Properties</Typography>)}
         {anchor === 'left' && (<Typography variant="subtitle1" style={{transform: 'rotate(-90deg)', position: 'absolute', top: 60, left: -1}}>Sprites</Typography>)}
         {anchor === 'bottom' && (<Typography variant="subtitle1" style={{position: 'absolute', top: 10, right: 60, whiteSpace: 'nowrap'}}>Frames {additionalTitle}</Typography>)}
       </div>

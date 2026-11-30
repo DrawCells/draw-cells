@@ -1,12 +1,12 @@
 import { PayloadAction } from "@reduxjs/toolkit";
-import { Actions, LeftPanel } from "../actions";
+import { Actions, LeftPanel, RightPanelTab } from "../actions";
 
 const initialState: SidebarsState = {
   isSpritesOpen: false,
   activeLeftPanel: null,
   isFramesOpen: false,
   isPropertiesOpen: false,
-  isAiChatOpen: false,
+  rightPanelTab: "properties",
   isAiBusy: false,
   backgrounds: {
     list: [],
@@ -25,9 +25,9 @@ export interface SidebarsState {
   isSpritesOpen: boolean;
   activeLeftPanel: LeftPanel | null;
   isFramesOpen: boolean;
+  // Whether the right sidebar is expanded, whichever tab it shows.
   isPropertiesOpen: boolean;
-  // Opening the AI chat also switches the editor into its card layout.
-  isAiChatOpen: boolean;
+  rightPanelTab: RightPanelTab;
   // An AI turn is running; the editor is locked until it ends.
   isAiBusy: boolean;
   backgrounds: {
@@ -74,10 +74,16 @@ export const sidebars = (
         ...state,
         isFramesOpen: !state.isFramesOpen,
       };
-    case Actions.TOGGLE_AI_CHAT:
+    case Actions.SET_RIGHT_PANEL_TAB:
       return {
         ...state,
-        isAiChatOpen: !state.isAiChatOpen,
+        rightPanelTab: action.payload,
+      };
+    case Actions.OPEN_RIGHT_PANEL:
+      return {
+        ...state,
+        isPropertiesOpen: true,
+        rightPanelTab: action.payload,
       };
     case Actions.SET_AI_BUSY:
       return {

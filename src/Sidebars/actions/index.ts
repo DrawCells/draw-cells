@@ -3,13 +3,17 @@ export const Actions = {
   SET_LEFT_PANEL: "SET_LEFT_PANEL",
   TOGGLE_FRAMES: "TOGGLE_FRAMES",
   TOGGLE_PROPERTIES: "TOGGLE_PROPERTIES",
-  TOGGLE_AI_CHAT: "TOGGLE_AI_CHAT",
+  SET_RIGHT_PANEL_TAB: "SET_RIGHT_PANEL_TAB",
+  OPEN_RIGHT_PANEL: "OPEN_RIGHT_PANEL",
   SET_AI_BUSY: "SET_AI_BUSY",
   LOAD_BACKGROUNDS: "LOAD_BACKGROUNDS",
   LOAD_SPRITES: "LOAD_SPRITES",
 };
 
 export type LeftPanel = "sprites" | "backgrounds";
+
+// The right sidebar's tabs: the selection's properties, or the AI assistant.
+export type RightPanelTab = "properties" | "assistant";
 
 export const toggleSprites = () => ({
   type: Actions.TOGGLE_SPRITES,
@@ -29,10 +33,15 @@ export const toggleProperties = () => ({
   type: Actions.TOGGLE_PROPERTIES,
 });
 
-// Drives both the chat column and the editor's card layout, so it lives in the
-// store rather than in the panel: the header button toggles it too.
-export const toggleAiChat = () => ({
-  type: Actions.TOGGLE_AI_CHAT,
+export const setRightPanelTab = (tab: RightPanelTab) => ({
+  type: Actions.SET_RIGHT_PANEL_TAB,
+  payload: tab,
+});
+
+// The collapsed right rail's icons: expand the sidebar on that tab.
+export const openRightPanel = (tab: RightPanelTab) => ({
+  type: Actions.OPEN_RIGHT_PANEL,
+  payload: tab,
 });
 
 // True while an AI turn is editing the presentation. The editor locks while it

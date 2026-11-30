@@ -1,4 +1,3 @@
-import AutoAwesome from "@mui/icons-material/AutoAwesome";
 import Close from "@mui/icons-material/Close";
 import Edit from "@mui/icons-material/Edit";
 import Save from "@mui/icons-material/Save";
@@ -21,8 +20,6 @@ import { useParams, useRouter } from "next/navigation";
 import { renamePresentation } from "../actions";
 import { updatePresentationTitle, undo, redo } from "../../Frames/actions";
 import { toggleModal } from "../../Presentation/actions";
-import { toggleAiChat } from "../../Sidebars/actions";
-import { useFeatureFlag } from "../../FeatureFlags/FeatureFlagsProvider";
 import State from "../../stateInterface";
 import ExportVideo from "./ExportVideo";
 import FeedbackButton from "../../Feedback/components/FeedbackButton";
@@ -49,10 +46,6 @@ const CanvasHeader = () => {
   const canRedo = useSelector(
     (state: State) => state.frames._future.length > 0 && !state.sidebars.isAiBusy,
   );
-  const isAiChatOpen = useSelector(
-    (state: State) => state.sidebars.isAiChatOpen,
-  );
-  const isAiAgentEnabled = useFeatureFlag("ai_agent");
 
   useEffect(() => {
     setCurrentTitle(presentationTitle);
@@ -163,20 +156,6 @@ const CanvasHeader = () => {
             </IconButton>
           </span>
         </Tooltip>
-        {isAiAgentEnabled && (
-          <Button
-            color="inherit"
-            startIcon={<AutoAwesome />}
-            onClick={() => dispatch(toggleAiChat())}
-            sx={{
-              mr: 1,
-              bgcolor: isAiChatOpen ? "rgba(255,255,255,0.18)" : "transparent",
-              "&:hover": { bgcolor: "rgba(255,255,255,0.25)" },
-            }}
-          >
-            Build with AI
-          </Button>
-        )}
         <Button
           color="inherit"
           onClick={() => router.push("/")}

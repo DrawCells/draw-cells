@@ -9,9 +9,6 @@ import { useDispatch, useSelector } from "react-redux";
 import {
   DEFAULT_CANVAS_HEIGHT,
   DEFAULT_CANVAS_WIDTH,
-  editorCardShadow,
-  editorPageBg,
-  editorPagePadding,
   leftDrawerWidth,
   OFFSET,
 } from "../../constants";
@@ -29,8 +26,6 @@ import {
   updateSprites,
 } from "../../Frames/actions";
 import { Sprite } from "../../Frames/reducers/frames";
-import ChatPanel from "../../Ai/components/ChatPanel";
-import { useFeatureFlag } from "../../FeatureFlags/FeatureFlagsProvider";
 import Header from "../../Header/components/CanvasHeader";
 import PresentationModal from "../../Presentation/components/PresentationModal";
 import FramesSidebar from "../../Sidebars/components/FramesSidebar";
@@ -50,16 +45,6 @@ import { CustomDragLayer } from "./CustomDragLayer";
 import { useParams } from "next/navigation";
 
 export default function AnimationCanvasContainer() {
-  // Opening the chat pulls the editor back into a rounded card on a dark page,
-  // with the chat as a separate card beside it. Closed, the editor goes back to
-  // filling the viewport edge to edge — the card only earns its keep when there
-  // is something sitting next to it.
-  // Behind the ai_agent feature flag: with it off the chat never renders and
-  // the editor keeps its full-bleed layout.
-  const isAiAgentEnabled = useFeatureFlag("ai_agent");
-  const isAiChatOpen =
-    useSelector((state: State) => state.sidebars.isAiChatOpen) &&
-    isAiAgentEnabled;
   const isAiBusy = useSelector((state: State) => state.sidebars.isAiBusy);
 
   return (
@@ -68,82 +53,60 @@ export default function AnimationCanvasContainer() {
         sx={{
           height: "100vh",
           display: "flex",
-          boxSizing: "border-box",
-          bgcolor: isAiChatOpen ? editorPageBg : "#fff",
-          p: isAiChatOpen ? `${editorPagePadding}px` : 0,
-          gap: isAiChatOpen ? `${editorPagePadding}px` : 0,
-          transition: "padding 0.25s ease-out, background-color 0.25s ease-out",
+          flexDirection: "column",
+          bgcolor: "#fff",
         }}
       >
-        {/*
-          Everything inside the card is sized against the card rather than the
-          viewport, so `#editor-workspace` is the positioning context the
-          sidebars anchor to.
-        */}
-        <Box
-          sx={{
+        <Header />
+        <div
+          id="editor-workspace"
+          className="App"
+          style={{
+            position: "relative",
             flexGrow: 1,
-            minWidth: 0,
-            display: "flex",
-            flexDirection: "column",
-            bgcolor: "#fff",
+            minHeight: 0,
             overflow: "hidden",
-            borderRadius: isAiChatOpen ? 3 : 0,
-            boxShadow: isAiChatOpen ? editorCardShadow : "none",
-            transition: "border-radius 0.25s ease-out",
           }}
         >
-          <Header />
-          <div
-            id="editor-workspace"
-            className="App"
-            style={{
-              position: "relative",
-              flexGrow: 1,
-              minHeight: 0,
-              overflow: "hidden",
-            }}
-          >
-            <CustomDragLayer />
-            <AnimationCanvas />
-            <SpritesSidebar />
-            <FramesSidebar />
-            <PropertiesSidebar />
-            {isAiBusy && (
-              // Locks the workspace — canvas, sidebars, drag-and-drop — while
-              // an AI turn runs. The turn's edits still render through it; the
-              // chat panel, outside this card, keeps its stop button.
+          <CustomDragLayer />
+          <AnimationCanvas />
+          <SpritesSidebar />
+          <FramesSidebar />
+          <PropertiesSidebar />
+          {isAiBusy && (
+            // Locks the workspace — canvas, sidebars, drag-and-drop — while
+            // an AI turn runs. The turn's edits still render through it; the
+            // right sidebar is raised above it so the chat keeps its stop
+            // button.
+            <Box
+              aria-live="polite"
+              sx={{
+                position: "absolute",
+                inset: 0,
+                zIndex: 1300,
+                cursor: "progress",
+                bgcolor: "rgba(255,255,255,0.25)",
+                display: "flex",
+                alignItems: "flex-start",
+                justifyContent: "center",
+                pt: 2,
+              }}
+            >
               <Box
-                aria-live="polite"
                 sx={{
-                  position: "absolute",
-                  inset: 0,
-                  zIndex: 1300,
-                  cursor: "progress",
-                  bgcolor: "rgba(255,255,255,0.25)",
-                  display: "flex",
-                  alignItems: "flex-start",
-                  justifyContent: "center",
-                  pt: 2,
+                  px: 1.5,
+                  py: 0.75,
+                  borderRadius: 999,
+                  bgcolor: "rgba(20,20,20,0.8)",
+                  color: "#fff",
+                  fontSize: 13,
                 }}
               >
-                <Box
-                  sx={{
-                    px: 1.5,
-                    py: 0.75,
-                    borderRadius: 999,
-                    bgcolor: "rgba(20,20,20,0.8)",
-                    color: "#fff",
-                    fontSize: 13,
-                  }}
-                >
-                  The assistant is editing — stop it from the chat to take over
-                </Box>
+                The assistant is editing — stop it from the chat to take over
               </Box>
-            )}
-          </div>
-        </Box>
-        {isAiAgentEnabled && <ChatPanel />}
+            </Box>
+          )}
+        </div>
       </Box>
       <PresentationModal />
     </DndProvider>
