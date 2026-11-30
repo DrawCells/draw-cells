@@ -6,7 +6,7 @@ import {
   FeatureFlags,
   FlagRow,
 } from "../src/FeatureFlags/flags";
-import { isAdminEmail } from "./auth";
+import { getSessionUser, isAdminEmail } from "./auth";
 import { supabaseAdmin } from "./supabaseAdmin";
 
 type FlagUser = { uid: string; email: string | null } | null;
@@ -43,6 +43,15 @@ export async function getFeatureFlags(user: FlagUser): Promise<FeatureFlags> {
     console.error("Feature flags unavailable; treating all as off", error);
     return ALL_FLAGS_OFF;
   }
+}
+
+// Flags for the signed-in user of the current request, for a page to hand to
+// the client as a promise without awaiting it. A missing or invalid session
+// isn't an error (getSessionUser returns null), and getFeatureFlags fails
+// closed. Don't wrap the session read in try/catch: while prerendering,
+// Next.js deliberately rejects connection() once the shell is done.
+export async function getRequestFeatureFlags(): Promise<FeatureFlags> {
+  return getFeatureFlags(await getSessionUser());
 }
 
 export async function isFeatureEnabled(
