@@ -6,6 +6,7 @@ import ExportProgressDialog, {
 import { useSelector } from "react-redux";
 import State from "../../stateInterface";
 import { Sprite } from "../../Frames/reducers/frames";
+import { sampleFrames, transitionSeconds } from "../../Animation/sample";
 import Konva from "konva";
 import ArrowDropDown from "@mui/icons-material/ArrowDropDown";
 import { jsPDF } from "jspdf";
@@ -22,6 +23,12 @@ import {
 const CHUNK_SIZE = 25;
 const UPLOAD_CONCURRENCY = 6;
 const MAX_UPLOAD_RETRIES = 3;
+
+// Images per second of animation. The encoding Lambda (outside this repo)
+// has to use the same rate, or timings stretch or compress.
+const FPS = 30;
+// How long the video stays on the final frame once everything has arrived.
+const FINAL_HOLD_SECONDS = 1;
 
 interface PresignedItem {
   url: string;
@@ -167,146 +174,34 @@ export default function ExportVideo({
     const frameSpecs: FrameSpec[] = [];
 
     for (let frameIdx = 0; frameIdx < frames.length - 1; frameIdx++) {
-      const frame = frames[frameIdx];
-      const nextFrame = frames[frameIdx + 1];
+      const earlier = frames[frameIdx].sprites;
+      const later = frames[frameIdx + 1].sprites;
+      const totalSeconds = transitionSeconds(earlier, later);
 
-      const maxDuration = Math.max(
-        ...frame.sprites.map((s) => s.duration ?? 1),
-      );
-
-      for (let i = 0; i < 30 * maxDuration; i++) {
-        const newSprites: Sprite[] = [];
-        for (const sprite of frame.sprites) {
-          const nextSprite = nextFrame.sprites.find((s) => s.id === sprite.id);
-          const currentFrameIndex = Math.min(i, 30 * (sprite.duration ?? 1));
-          if (nextSprite) {
-            const sharedProps = {
-              width:
-                sprite.width +
-                (nextSprite.width - sprite.width) *
-                  (currentFrameIndex / (30 * (sprite.duration ?? 1))),
-              height:
-                sprite.height +
-                (nextSprite.height - sprite.height) *
-                  (currentFrameIndex / (30 * (sprite.duration ?? 1))),
-              rotation:
-                sprite.rotation +
-                (nextSprite.rotation - sprite.rotation) *
-                  (currentFrameIndex / (30 * (sprite.duration ?? 1))),
-            };
-
-            if (sprite.animationType === "LINEAR") {
-              const newPosition = {
-                x:
-                  sprite.position.x +
-                  (nextSprite.position.x - sprite.position.x) *
-                    (currentFrameIndex / (30 * (sprite.duration ?? 1))),
-                y:
-                  sprite.position.y +
-                  (nextSprite.position.y - sprite.position.y) *
-                    (currentFrameIndex / (30 * (sprite.duration ?? 1))),
-              };
-              newSprites.push({
-                ...sprite,
-                ...sharedProps,
-                id: `${sprite.id}-${i}`,
-                position: newPosition,
-              });
-            } else if (sprite.animationType === "CIRCULAR") {
-              console.log("CIRCULAR ANIMATION", sprite.animationProps);
-              const distanceX =
-                sprite.position.x - sprite.animationProps.circleX;
-              const distanceY =
-                sprite.position.y - sprite.animationProps.circleY;
-              const angle =
-                ((currentFrameIndex / (30 * (sprite.duration ?? 1))) *
-                  (sprite.angle ?? 0) *
-                  (sprite.animationProps.angleDirection * -1) *
-                  Math.PI) /
-                180;
-              const newPosition = {
-                x:
-                  sprite.animationProps.circleX +
-                  Math.cos(angle) * distanceX -
-                  Math.sin(angle) * distanceY,
-                y:
-                  sprite.animationProps.circleY +
-                  Math.sin(angle) * distanceX +
-                  Math.cos(angle) * distanceY,
-              };
-              newSprites.push({
-                ...sprite,
-                ...sharedProps,
-                id: `${sprite.id}-${i}`,
-                position: newPosition,
-              });
-            } else if (sprite.animationType === "CHAOTIC") {
-              const N = sprite.animationProps.length;
-              const F = 30 * (sprite.duration ?? 1);
-              const s = (i * (N - 1)) / (F - 1);
-              const k = Math.floor(s);
-              const a = Math.min(k, N - 1);
-              const b = Math.min(k + 1, N - 1);
-              const t = s - k;
-              let newPosition = { x: sprite.position.x, y: sprite.position.y };
-              if (a === b) {
-                newPosition = {
-                  x: sprite.animationProps[a].x,
-                  y: sprite.animationProps[a].y,
-                };
-              } else {
-                newPosition = {
-                  x:
-                    sprite.animationProps[a].x +
-                    t *
-                      (sprite.animationProps[b].x - sprite.animationProps[a].x),
-                  y:
-                    sprite.animationProps[a].y +
-                    t *
-                      (sprite.animationProps[b].y - sprite.animationProps[a].y),
-                };
-              }
-
-              newSprites.push({
-                ...sprite,
-                ...sharedProps,
-                id: `${sprite.id}-${i}`,
-                position: newPosition,
-              });
-            }
-          } else {
-            newSprites.push({
-              ...sprite,
-              id: `${sprite.id}-${i}`,
-              opacity: 1 - Math.min(i, 30) / 30,
-              position: { x: sprite.position.x, y: sprite.position.y },
-            });
-          }
-        }
-
-        // Process sprites that are in nextFrame but not in current frame (fade in)
-        for (const sprite of nextFrame.sprites) {
-          const existingSprite = frame.sprites.find((s) => s.id === sprite.id);
-          if (!existingSprite) {
-            const newPosition = { x: sprite.position.x, y: sprite.position.y };
-            newSprites.push({
-              ...sprite,
-              id: `${sprite.id}-${i}`,
-              opacity: Math.min(i, 30) / 30,
-              position: newPosition,
-            });
-          }
-        }
-
+      for (let i = 0; i < FPS * totalSeconds; i++) {
         const filename = `frame-${String(frameIdx).padStart(4, "0")}-${String(
           i,
         ).padStart(4, "0")}.png`;
         frameSpecs.push({
           filename,
-          sprites: newSprites,
-          backgroundUrl: frame.backgroundUrl,
+          sprites: sampleFrames(earlier, later, i / FPS),
+          backgroundUrl: frames[frameIdx].backgroundUrl,
         });
       }
+    }
+
+    // Each transition above stops one step short of its end state, because
+    // the next transition's first image is that state. The last frame has no
+    // next transition, so it would never appear: render it and hold it.
+    const lastIdx = frames.length - 1;
+    for (let i = 0; i < FPS * FINAL_HOLD_SECONDS; i++) {
+      frameSpecs.push({
+        filename: `frame-${String(lastIdx).padStart(4, "0")}-${String(
+          i,
+        ).padStart(4, "0")}.png`,
+        sprites: frames[lastIdx].sprites,
+        backgroundUrl: frames[lastIdx].backgroundUrl,
+      });
     }
 
     try {

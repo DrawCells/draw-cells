@@ -1,6 +1,8 @@
 import React from "react";
 
 export const rightDrawerWidth = 300;
+// The right sidebar widens on its Assistant tab so the chat has room to read.
+export const rightDrawerAssistantWidth = 380;
 export const bottomDrawerHeight = 240;
 export const leftDrawerWidth = 300;
 

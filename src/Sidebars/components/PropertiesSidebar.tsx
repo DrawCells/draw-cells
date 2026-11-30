@@ -1,17 +1,20 @@
-import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import { Input, MenuItem, Select, Slider, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+import TuneIcon from '@mui/icons-material/Tune';
+import { Box, IconButton, Input, MenuItem, Select, Slider, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, Tooltip, Typography, useTheme } from '@mui/material';
 import React, { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useParams } from 'next/navigation';
+import ChatPanel from '../../Ai/components/ChatPanel';
 import { setCanvasSize } from '../../Canvas/actions';
-import { CANVAS_MAX_SIZE, CANVAS_MIN_SIZE, CANVAS_SIZE_PRESETS } from '../../constants';
+import { CANVAS_MAX_SIZE, CANVAS_MIN_SIZE, CANVAS_SIZE_PRESETS, rightDrawerAssistantWidth, rightDrawerWidth } from '../../constants';
+import { useFeatureFlag } from '../../FeatureFlags/FeatureFlagsProvider';
 import { setFrameTitle, updateSpritesByIds } from '../../Frames/actions';
 import { resizePresentationCanvas } from '../../Header/actions';
 import { getFrameLabel, isArrowSprite, isTextSprite } from '../../Frames/reducers/frames';
 import State from '../../stateInterface';
-import { toggleProperties } from '../actions';
-import BaseSidebar from './BaseSidebar';
+import { openRightPanel, RightPanelTab, setRightPanelTab, toggleProperties } from '../actions';
+import RailButton from './RailButton';
 
 // The sidebar displays the first selected sprite's values but applies edits to
 // every selected sprite. Sprite mutations are id-addressed, so this reads the
@@ -453,22 +456,140 @@ function ChaoticAnimationProperties({currentSprite}: any) {
   )
 }
 
+// The right sidebar. Collapsed it is a narrow rail with one icon per tab;
+// expanded it shows a collapse chevron beside the tab selector. With the
+// ai_agent flag off there is no Assistant tab: one icon, and a plain heading in
+// place of the tabs.
 export default function PropertiesSidebar() {
   const dispatch = useDispatch()
+  const theme = useTheme()
+  const isOpen = useSelector((state: State) => state.sidebars.isPropertiesOpen)
+  const storedTab = useSelector((state: State) => state.sidebars.rightPanelTab)
+  const isAiBusy = useSelector((state: State) => state.sidebars.isAiBusy)
+  const isAiAgentEnabled = useFeatureFlag('ai_agent')
+  // While an AI turn runs the sidebar sits above the workspace lock so the
+  // chat's stop button stays reachable, so it holds the Assistant tab: the
+  // properties would otherwise let edits land in the middle of the turn.
+  const tab: RightPanelTab = !isAiAgentEnabled ? 'properties' : isAiBusy ? 'assistant' : storedTab
+
+  // Matches the canvas's right margin, so the collapsed rail never covers it.
+  const railWidth = parseInt(theme.spacing(6).replace('px', ''))
+  const openWidth = tab === 'assistant' ? rightDrawerAssistantWidth : rightDrawerWidth
+
+  return (
+    <Box
+      sx={{
+        position: 'absolute',
+        top: 0,
+        right: 0,
+        height: '100%',
+        width: isOpen ? openWidth : railWidth,
+        transition: 'width 0.3s ease-out',
+        bgcolor: '#fff',
+        borderLeft: 'solid 1px #ddd',
+        // The workspace lock sits at 1300.
+        zIndex: isAiAgentEnabled && isAiBusy ? 1301 : 5,
+        overflow: 'hidden',
+      }}
+    >
+      {!isOpen && (
+        <Box sx={{display: 'flex', flexDirection: 'column', alignItems: 'center', pt: 1, gap: 0.5}}>
+          <RailButton
+            title="Properties"
+            icon={<TuneIcon />}
+            active={tab === 'properties'}
+            disabled={isAiBusy && isAiAgentEnabled}
+            onClick={() => dispatch(openRightPanel('properties'))}
+            tooltipPlacement="left"
+          />
+          {isAiAgentEnabled && (
+            <RailButton
+              title="Assistant"
+              icon={<AutoAwesomeIcon />}
+              active={tab === 'assistant'}
+              onClick={() => dispatch(openRightPanel('assistant'))}
+              tooltipPlacement="left"
+            />
+          )}
+        </Box>
+      )}
+
+      {/* Stays mounted while collapsed: the chat keeps its conversation in
+          component state. */}
+      <Box
+        sx={{
+          height: '100%',
+          width: openWidth,
+          display: isOpen ? 'flex' : 'none',
+          flexDirection: 'column',
+          minHeight: 0,
+        }}
+      >
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.5,
+            pl: 0.5,
+            pr: 1,
+            borderBottom: 'solid 1px #e2e7e4',
+            flexShrink: 0,
+          }}
+        >
+          <Tooltip title="Collapse panel" placement="bottom">
+            <IconButton size="small" aria-label="Collapse right panel" onClick={() => dispatch(toggleProperties())}>
+              <ChevronRightIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          {isAiAgentEnabled ? (
+            <Tabs
+              value={tab}
+              onChange={(_, value: RightPanelTab) => dispatch(setRightPanelTab(value))}
+              variant="fullWidth"
+              aria-label="Right panel"
+              sx={{flexGrow: 1, minHeight: 48}}
+            >
+              <Tab
+                value="properties"
+                label="Properties"
+                icon={<TuneIcon sx={{fontSize: 18}} />}
+                iconPosition="start"
+                disabled={isAiBusy}
+                sx={{minHeight: 48, textTransform: 'none', fontSize: 14}}
+              />
+              <Tab
+                value="assistant"
+                label="Assistant"
+                icon={<AutoAwesomeIcon sx={{fontSize: 18}} />}
+                iconPosition="start"
+                sx={{minHeight: 48, textTransform: 'none', fontSize: 14}}
+              />
+            </Tabs>
+          ) : (
+            <Typography variant="subtitle1" sx={{lineHeight: '48px'}}>Properties</Typography>
+          )}
+        </Box>
+        <Box sx={{flexGrow: 1, minHeight: 0}}>
+          {isOpen && tab === 'properties' && <PropertiesTable />}
+          {isAiAgentEnabled && (
+            <Box sx={{height: '100%', display: tab === 'assistant' ? 'block' : 'none'}}>
+              <ChatPanel />
+            </Box>
+          )}
+        </Box>
+      </Box>
+    </Box>
+  );
+}
+
+function PropertiesTable() {
   const updateSelected = useUpdateSelectedSprites()
-  const isPropertiesSidebarOpen = useSelector((state: State) => state.sidebars.isPropertiesOpen)
   const currentSprites = useSelector((state: State) => state.frames.currentSprites)
   const currentSprite = currentSprites.length <= 0 ? null : currentSprites[0]
 
   return (
-    <BaseSidebar
-      isOpen={isPropertiesSidebarOpen}
-      toggleOpen={() => dispatch(toggleProperties())}
-      iconRenderer={() => isPropertiesSidebarOpen ? <ChevronRightIcon /> : <ChevronLeftIcon />}
-      anchor="right"
-    >
       <div style={{height: '100%', overflowY: 'auto'}}>
-        <Table size="small" style={{width: 'calc(100% - 20px)'}}>
+        <Table size="small">
           <TableHead>
             <TableRow>
               <TableCell>Propety</TableCell>
@@ -591,6 +712,5 @@ export default function PropertiesSidebar() {
           </TableBody>
         </Table>
       </div>
-    </BaseSidebar>
   );
 }

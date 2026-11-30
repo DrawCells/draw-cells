@@ -21,9 +21,10 @@ export async function proxy(request: NextRequest) {
   });
 
   // Refreshes the session cookie when needed and tells us who's signed in.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims() reads the session first (refreshing an expired one), then
+  // verifies the token locally: no round trip to Supabase Auth per request.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims ?? null;
 
   const { pathname } = request.nextUrl;
 

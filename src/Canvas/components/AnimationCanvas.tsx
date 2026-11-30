@@ -1,6 +1,6 @@
 "use client";
 
-import { CircularProgress, useTheme } from "@mui/material";
+import { Box, CircularProgress, useTheme } from "@mui/material";
 import React, { useEffect, useRef, useState } from "react";
 import { DndProvider, useDrop, XYCoord } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
@@ -45,16 +45,69 @@ import { CustomDragLayer } from "./CustomDragLayer";
 import { useParams } from "next/navigation";
 
 export default function AnimationCanvasContainer() {
+  const isAiBusy = useSelector((state: State) => state.sidebars.isAiBusy);
+
   return (
     <DndProvider backend={HTML5Backend}>
-      <Header />
-      <div className="App">
-        <CustomDragLayer />
-        <AnimationCanvas />
-        <SpritesSidebar />
-        <FramesSidebar />
-        <PropertiesSidebar />
-      </div>
+      <Box
+        sx={{
+          height: "100vh",
+          display: "flex",
+          flexDirection: "column",
+          bgcolor: "#fff",
+        }}
+      >
+        <Header />
+        <div
+          id="editor-workspace"
+          className="App"
+          style={{
+            position: "relative",
+            flexGrow: 1,
+            minHeight: 0,
+            overflow: "hidden",
+          }}
+        >
+          <CustomDragLayer />
+          <AnimationCanvas />
+          <SpritesSidebar />
+          <FramesSidebar />
+          <PropertiesSidebar />
+          {isAiBusy && (
+            // Locks the workspace — canvas, sidebars, drag-and-drop — while
+            // an AI turn runs. The turn's edits still render through it; the
+            // right sidebar is raised above it so the chat keeps its stop
+            // button.
+            <Box
+              aria-live="polite"
+              sx={{
+                position: "absolute",
+                inset: 0,
+                zIndex: 1300,
+                cursor: "progress",
+                bgcolor: "rgba(255,255,255,0.25)",
+                display: "flex",
+                alignItems: "flex-start",
+                justifyContent: "center",
+                pt: 2,
+              }}
+            >
+              <Box
+                sx={{
+                  px: 1.5,
+                  py: 0.75,
+                  borderRadius: 999,
+                  bgcolor: "rgba(20,20,20,0.8)",
+                  color: "#fff",
+                  fontSize: 13,
+                }}
+              >
+                The assistant is editing — stop it from the chat to take over
+              </Box>
+            </Box>
+          )}
+        </div>
+      </Box>
       <PresentationModal />
     </DndProvider>
   );
@@ -71,6 +124,7 @@ const initialMenuState: StateProps = {
 
 function AnimationCanvas() {
   const dispatch = useDispatch();
+  const isAiBusy = useSelector((state: State) => state.sidebars.isAiBusy);
 
   const sprites = useSelector(
     (state: State) => state.frames.currentFrame.sprites,
@@ -102,7 +156,6 @@ function AnimationCanvas() {
 
   const theme = useTheme();
   const smallDrawerWidth: number = parseInt(theme.spacing(6).replace("px", ""));
-  const headerHeight: number = parseInt(theme.spacing(8).replace("px", ""));
 
   const { id: presentationId } = useParams();
 
@@ -129,22 +182,19 @@ function AnimationCanvas() {
       // this closure until the next render.
       const loadedWidth = data?.canvasWidth || DEFAULT_CANVAS_WIDTH;
       const loadedHeight = data?.canvasHeight || DEFAULT_CANVAS_HEIGHT;
-      const scrollX =
-        (loadedWidth * 2 +
-          OFFSET * 2 -
-          (window.innerWidth - smallDrawerWidth * 2)) /
-        2;
-      const scrollY =
-        (loadedHeight * 2 +
-          OFFSET * 2 -
-          (window.innerHeight - smallDrawerWidth - headerHeight)) /
-        2;
-      if (scrollContainerRef.current) {
-        scrollContainerRef.current.scrollTo(scrollX, scrollY);
+      // Centre the viewport in the scrollable area. Measured off the scroll
+      // container itself rather than the window, because the editor now sits
+      // inside a padded card and no longer spans the viewport.
+      const el = scrollContainerRef.current;
+      if (el) {
+        el.scrollTo(
+          (loadedWidth * 2 + OFFSET * 2 - el.clientWidth) / 2,
+          (loadedHeight * 2 + OFFSET * 2 - el.clientHeight) / 2,
+        );
       }
     };
     getData();
-  }, [presentationId, headerHeight, smallDrawerWidth, dispatch]);
+  }, [presentationId, dispatch]);
 
   // DEBOUNCED SAVE TO DB, with retries and a sign-in prompt when it fails.
   const canvasSize = React.useMemo(
@@ -214,14 +264,16 @@ function AnimationCanvas() {
   ]);
 
   // STYLING
-  const containerWidth = `calc(100vw - ${
+  // Percentages resolve against #editor-workspace (the card's body row), not the
+  // viewport: the header is a sibling of the workspace, so only the collapsed
+  // frames rail at the bottom has to be subtracted here.
+  const containerWidth = `calc(100% - ${
     smallDrawerWidth +
     (isSpritesSidebarOpen ? leftDrawerWidth : smallDrawerWidth)
   }px)`;
 
   const containerStyle: any = {
-    flexGrow: 1,
-    height: `calc(100vh - ${headerHeight + smallDrawerWidth}px)`,
+    height: `calc(100% - ${smallDrawerWidth}px)`,
     display: "flex",
     flexDirection: "column",
     marginLeft: isSpritesSidebarOpen ? leftDrawerWidth : smallDrawerWidth,
@@ -365,6 +417,7 @@ function AnimationCanvas() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (isAiBusy) return;
       if (e.metaKey || e.ctrlKey) {
         const ids = selectedSprites.map((s) => s.id);
         if (e.key === "g" && e.shiftKey) {
@@ -378,7 +431,7 @@ function AnimationCanvas() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [dispatch, selectedSprites]);
+  }, [dispatch, selectedSprites, isAiBusy]);
 
   // SPRITE SELECTION
   const handleSelectSprite = (e: any, id: number | string) => {
@@ -492,17 +545,10 @@ function AnimationCanvas() {
       // if we are on empty place of the stage we will do nothing
       return;
     }
-    // show menu
-    setMenuState({
-      mouseX:
-        e.target.getStage().getPointerPosition().x -
-        scrollContainerRef.current.scrollLeft +
-        50,
-      mouseY:
-        e.target.getStage().getPointerPosition().y -
-        scrollContainerRef.current.scrollTop +
-        50,
-    });
+    // Anchor off the raw pointer event: MUI's anchorPosition is viewport-based,
+    // and stage coordinates would need the workspace's own offset added back in
+    // now that the editor is inset inside the card.
+    setMenuState({ mouseX: e.evt.clientX, mouseY: e.evt.clientY });
   };
 
   // SPRITE TRANSFORMATIONS
@@ -665,14 +711,8 @@ function AnimationCanvas() {
                         <React.Fragment key={s.id}>
                           {isSelected && nextFrameSprite && (
                             <AnimationCanvasPreview
-                              x1={s.position.x}
-                              y1={s.position.y}
-                              animationProps={s.animationProps}
-                              animationType={s.animationType}
-                              width1={s.width}
-                              height1={s.height}
-                              width2={nextFrameSprite.width}
-                              height2={nextFrameSprite.height}
+                              from={s}
+                              to={nextFrameSprite}
                             />
                           )}
                           {s.kind === "text" ? (

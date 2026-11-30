@@ -26,7 +26,6 @@ export const Actions = {
   ADD_FRAME: "ADD_FRAME",
   REMOVE_FRAME: "REMOVE_FRAME",
   REORDER_FRAMES: "REORDER_FRAMES",
-  RECOMPUTE_FRAMES: "RECOMPUTE_FRAMES",
   NEXT_FRAME: "NEXT_FRAME",
   PREV_FRAME: "PREV_FRAME",
   UPDATE_SPRITES: "UPDATE_SPRITES",
@@ -46,6 +45,8 @@ export const Actions = {
   REDO: "REDO",
   GROUP_SPRITES_BY_IDS: "GROUP_SPRITES_BY_IDS",
   UNGROUP_SPRITES_BY_IDS: "UNGROUP_SPRITES_BY_IDS",
+  BEGIN_UNDO_GROUP: "BEGIN_UNDO_GROUP",
+  END_UNDO_GROUP: "END_UNDO_GROUP",
 };
 
 export type SpriteId = number | string;
@@ -172,10 +173,6 @@ export const bringSpritesToFront = (ids: SpriteId[]) => ({
   payload: { ids },
 });
 
-export const recomputeFrames = () => ({
-  type: Actions.RECOMPUTE_FRAMES,
-});
-
 // Pass undefined to remove the current frame's background.
 export const setCurrentFrameBackground = (background: string | undefined) => ({
   type: Actions.SET_CURRENT_FRAME_BACKGROUND,
@@ -211,4 +208,16 @@ export const groupSpritesByIds = (ids: SpriteId[]) => ({
 export const ungroupSpritesByIds = (ids: SpriteId[]) => ({
   type: Actions.UNGROUP_SPRITES_BY_IDS,
   payload: { ids },
+});
+
+// Brackets a run of edits that should undo as one step — an AI turn, which is
+// many dispatches but one thing from the user's point of view. Only the first
+// change inside the group records an undo snapshot. Groups do not nest; end
+// one before beginning another.
+export const beginUndoGroup = () => ({
+  type: Actions.BEGIN_UNDO_GROUP,
+});
+
+export const endUndoGroup = () => ({
+  type: Actions.END_UNDO_GROUP,
 });

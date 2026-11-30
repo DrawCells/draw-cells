@@ -12,36 +12,9 @@ import { useDispatch, useSelector } from "react-redux";
 import { leftDrawerWidth } from "../../constants";
 import State from "../../stateInterface";
 import { LeftPanel, setLeftPanel } from "../actions";
+import RailButton from "./RailButton";
 import SpritesSection from "./SpritesSection";
 import BackgroundsSection from "./BackgroundsSection";
-
-// A tab that opens/closes its content panel when clicked.
-function PanelTab({
-  title,
-  icon,
-  active,
-  onClick,
-}: {
-  title: string;
-  icon: ReactElement;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <Tooltip title={title} placement="right">
-      <IconButton
-        onClick={onClick}
-        sx={{
-          borderRadius: 1.5,
-          color: active ? "primary.main" : "text.secondary",
-          bgcolor: active ? "action.selected" : "transparent",
-        }}
-      >
-        {icon}
-      </IconButton>
-    </Tooltip>
-  );
-}
 
 // A tab whose icon is itself draggable onto the canvas (no panel).
 function DraggableTab({
@@ -84,11 +57,10 @@ export default function SpritesSidebar() {
   );
 
   const railWidth = parseInt(theme.spacing(6).replace("px", ""));
-  const headerHeight = theme.spacing(8);
+  // Fills #editor-workspace, which already sits below the header inside the card.
   const verticalStyles = {
     top: 0,
-    marginTop: headerHeight,
-    height: `calc(100vh - ${headerHeight})`,
+    height: "100%",
     background: "#fff",
     borderRight: "solid 1px #ddd",
   } as const;
@@ -109,7 +81,7 @@ export default function SpritesSidebar() {
           ...verticalStyles,
         }}
       >
-        <PanelTab
+        <RailButton
           title="Library"
           icon={<CategoryIcon />}
           active={activeLeftPanel === "sprites"}
@@ -125,7 +97,7 @@ export default function SpritesSidebar() {
           icon={<ArrowRightAltIcon />}
           dragType="SIDEBAR_ARROW"
         />
-        <PanelTab
+        <RailButton
           title="Backgrounds"
           icon={<WallpaperIcon />}
           active={activeLeftPanel === "backgrounds"}

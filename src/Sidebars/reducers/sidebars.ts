@@ -1,11 +1,13 @@
 import { PayloadAction } from "@reduxjs/toolkit";
-import { Actions, LeftPanel } from "../actions";
+import { Actions, LeftPanel, RightPanelTab } from "../actions";
 
 const initialState: SidebarsState = {
   isSpritesOpen: false,
   activeLeftPanel: null,
   isFramesOpen: false,
   isPropertiesOpen: false,
+  rightPanelTab: "properties",
+  isAiBusy: false,
   backgrounds: {
     list: [],
     hasEnded: false,
@@ -23,7 +25,11 @@ export interface SidebarsState {
   isSpritesOpen: boolean;
   activeLeftPanel: LeftPanel | null;
   isFramesOpen: boolean;
+  // Whether the right sidebar is expanded, whichever tab it shows.
   isPropertiesOpen: boolean;
+  rightPanelTab: RightPanelTab;
+  // An AI turn is running; the editor is locked until it ends.
+  isAiBusy: boolean;
   backgrounds: {
     list: Array<any>;
     hasEnded: boolean;
@@ -67,6 +73,22 @@ export const sidebars = (
       return {
         ...state,
         isFramesOpen: !state.isFramesOpen,
+      };
+    case Actions.SET_RIGHT_PANEL_TAB:
+      return {
+        ...state,
+        rightPanelTab: action.payload,
+      };
+    case Actions.OPEN_RIGHT_PANEL:
+      return {
+        ...state,
+        isPropertiesOpen: true,
+        rightPanelTab: action.payload,
+      };
+    case Actions.SET_AI_BUSY:
+      return {
+        ...state,
+        isAiBusy: !!action.payload,
       };
     case Actions.LOAD_BACKGROUNDS:
       return {

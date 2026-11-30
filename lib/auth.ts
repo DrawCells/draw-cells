@@ -1,24 +1,36 @@
+import { cache } from "react";
 import { createSupabaseServerClient } from "./supabaseServer";
 
-export async function getSessionUser() {
+// The signed-in user, from the session cookie.
+//
+// getClaims() verifies the access token's signature locally against the
+// project's public signing key (fetched once, cached by the library for 10
+// minutes), so it costs no request to Supabase Auth, where getUser() costs a
+// round trip every time. The trade-off: a session ended on the server (sign
+// out everywhere, a banned user) stays valid here until its access token
+// expires, an hour at most. Projects still on a legacy shared-secret key fall
+// back to getUser() inside getClaims(), so they stay correct, just not faster.
+//
+// cache() makes repeated calls within one render (getSessionUser, then
+// getAdminUser) share a single lookup.
+export const getSessionUser = cache(async () => {
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (!claims?.sub) return null;
 
-  const meta = user.user_metadata ?? {};
+  const meta = claims.user_metadata ?? {};
   const displayName =
     meta.first_name && meta.last_name
       ? `${meta.first_name} ${meta.last_name}`
       : meta.full_name || meta.name || null;
 
   return {
-    uid: user.id,
-    email: user.email ?? null,
+    uid: claims.sub,
+    email: claims.email ?? null,
     displayName,
   };
-}
+});
 
 // Comma-separated allowlist of admin emails, e.g. "a@x.com, b@y.com".
 function getAdminEmails(): string[] {
