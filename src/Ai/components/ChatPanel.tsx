@@ -11,12 +11,14 @@ import {
   InputBase,
   Typography,
 } from "@mui/material";
+import { useParams } from "next/navigation";
 import React, { useEffect, useRef, useState } from "react";
 import { ChatPhase, PlanView, TranscriptEntry, useAiChat } from "../useAiChat";
 
 // The Assistant tab of the right sidebar. It fills whatever holds it. The
 // conversation lives in this component's state, so the sidebar keeps it
-// mounted (hidden) while it shows the Properties tab or is collapsed.
+// mounted (hidden) while it shows the Properties tab or is collapsed. It is
+// also saved per presentation in the browser, so it survives a reload.
 
 const SUGGESTIONS = [
   "Add a neuron in the middle and label it",
@@ -205,9 +207,25 @@ function Entry({
 }
 
 export default function ChatPanel() {
+  const { id } = useParams<{ id: string }>();
+  // Keyed so another presentation starts from its own saved conversation
+  // rather than carrying this one's state over.
+  return <Chat key={id} presentationId={id} />;
+}
+
+function Chat({ presentationId }: { presentationId: string }) {
   const [draft, setDraft] = useState("");
-  const { transcript, phase, isBusy, hasPendingPlan, send, approve, stop, reset } =
-    useAiChat();
+  const {
+    transcript,
+    phase,
+    isBusy,
+    isReady,
+    hasPendingPlan,
+    send,
+    approve,
+    stop,
+    reset,
+  } = useAiChat(presentationId);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -216,7 +234,7 @@ export default function ChatPanel() {
 
   const submit = () => {
     const text = draft.trim();
-    if (!text || isBusy) return;
+    if (!text || isBusy || !isReady) return;
     setDraft("");
     void send(text);
   };
@@ -256,7 +274,7 @@ export default function ChatPanel() {
         ref={scrollRef}
         sx={{ flexGrow: 1, minHeight: 0, overflowY: "auto", px: 2, py: 1.5 }}
       >
-        {transcript.length === 0 && (
+        {isReady && transcript.length === 0 && (
           <>
             <Typography
               variant="body2"
@@ -319,7 +337,7 @@ export default function ChatPanel() {
             multiline
             maxRows={8}
             value={draft}
-            disabled={isBusy}
+            disabled={isBusy || !isReady}
             placeholder={
               hasPendingPlan
                 ? "Suggest changes to the plan…"
@@ -347,7 +365,7 @@ export default function ChatPanel() {
               size="small"
               aria-label={isBusy ? "Stop" : "Send"}
               title={isBusy ? "Stop" : undefined}
-              disabled={!isBusy && !draft.trim()}
+              disabled={!isBusy && (!draft.trim() || !isReady)}
               onClick={isBusy ? stop : submit}
               sx={{
                 bgcolor: "primary.main",

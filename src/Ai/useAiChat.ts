@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useStore } from "react-redux";
 import { beginUndoGroup, endUndoGroup } from "../Frames/actions";
 import { setAiBusy } from "../Sidebars/actions";
@@ -19,6 +19,13 @@ import {
   ToolResultBlock,
   ToolUseBlock,
 } from "./conversation";
+import {
+  deleteChat,
+  highestEntrySeq,
+  loadChat,
+  pruneChats,
+  saveChat,
+} from "./chatStorage";
 import { StoreLike } from "./dispatch";
 import { executeTool } from "./executor";
 import { projectPresentation } from "./stateProjection";
@@ -39,6 +46,10 @@ import { SUBMIT_PLAN, SubmitPlanInput } from "./tools";
 //
 // Both histories are append-only: nothing already sent is edited or removed.
 // The models tie their reasoning to the exact history it was written against.
+//
+// The planner's side of the chat is kept per presentation in the browser (see
+// chatStorage), saved whenever the chat comes to rest. The builder's isn't: it
+// only lives for one build.
 
 export interface PlanView {
   summary: string;
@@ -69,6 +80,13 @@ interface PendingPlan {
 const MAX_PLANNER_ITERATIONS = 12;
 const MAX_BUILDER_ITERATIONS = 25;
 
+// What the planner is told about a build the page was reloaded in the middle
+// of. Saved before the build starts and replaced once it ends, so a reload can
+// never offer the same plan for approval twice.
+const BUILD_INTERRUPTED =
+  "The user approved the plan, but the page was reloaded while the builder was " +
+  "carrying it out. Some of it may have been applied: check the presentation state.";
+
 const TOO_MANY_STEPS =
   "That took more steps than I allow in one go. Tell me the next bit and I'll carry on.";
 
@@ -84,11 +102,16 @@ type ApiReply =
   | { ok: true; content: ContentBlock[]; stopReason: string }
   | { ok: false; message: string; isError: boolean };
 
-export function useAiChat() {
+export function useAiChat(presentationId: string) {
   const store = useStore() as unknown as StoreLike;
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const [phase, setPhase] = useState<ChatPhase | null>(null);
   const [pendingPlan, setPendingPlan] = useState<PendingPlan | null>(null);
+  // False until the saved conversation (if any) has been loaded. Sending before
+  // then would build on an empty history and the restore would overwrite it.
+  const [isReady, setIsReady] = useState(false);
+  // The transcript as of the last update, readable synchronously when saving.
+  const transcriptRef = useRef<TranscriptEntry[]>([]);
 
   // Not rendered directly, and read synchronously between iterations, so refs.
   const planner = useRef<MessageParam[]>([]);
@@ -104,18 +127,26 @@ export function useAiChat() {
   // and short-circuit the loop.
   const abort = useRef<AbortController | null>(null);
 
-  const append = useCallback(
-    (role: TranscriptEntry["role"], text: string, plan?: PlanView) => {
-      const id = nextEntryId();
-      setTranscript((t) => [...t, { id, role, text, plan }]);
-      return id;
+  const updateTranscript = useCallback(
+    (update: (t: TranscriptEntry[]) => TranscriptEntry[]) => {
+      transcriptRef.current = update(transcriptRef.current);
+      setTranscript(transcriptRef.current);
     },
     [],
   );
 
+  const append = useCallback(
+    (role: TranscriptEntry["role"], text: string, plan?: PlanView) => {
+      const id = nextEntryId();
+      updateTranscript((t) => [...t, { id, role, text, plan }]);
+      return id;
+    },
+    [updateTranscript],
+  );
+
   const setPlanStatus = useCallback(
     (entryId: string, status: PlanView["status"]) => {
-      setTranscript((t) =>
+      updateTranscript((t) =>
         t.map((e) =>
           e.id === entryId && e.plan
             ? { ...e, plan: { ...e.plan, status } }
@@ -123,13 +154,57 @@ export function useAiChat() {
         ),
       );
     },
-    [],
+    [updateTranscript],
   );
 
   const setPending = useCallback((p: PendingPlan | null) => {
     pending.current = p;
     setPendingPlan(p);
   }, []);
+
+  // Saves the conversation as it stands. Only called where it is consistent
+  // (see chatStorage). `extra` adds to the saved copy without touching the live
+  // one: the write-ahead record of a build in progress.
+  const persist = useCallback(
+    (extra?: { owed?: ToolResultBlock[]; transcript?: TranscriptEntry[] }) => {
+      if (transcriptRef.current.length === 0) {
+        void deleteChat(presentationId);
+        return;
+      }
+      void saveChat(presentationId, {
+        v: 1,
+        transcript: [...transcriptRef.current, ...(extra?.transcript ?? [])],
+        planner: planner.current,
+        owed: [...owed.current, ...(extra?.owed ?? [])],
+        requests: requests.current,
+        pending: pending.current,
+        savedAt: Date.now(),
+      });
+    },
+    [presentationId],
+  );
+
+  // Restore this presentation's conversation once, on mount.
+  useEffect(() => {
+    let cancelled = false;
+    void pruneChats();
+    loadChat(presentationId).then((saved) => {
+      if (cancelled) return;
+      if (saved) {
+        entrySeq = Math.max(entrySeq, highestEntrySeq(saved.transcript));
+        planner.current = saved.planner;
+        owed.current = saved.owed;
+        requests.current = saved.requests;
+        setPending(saved.pending);
+        transcriptRef.current = saved.transcript;
+        setTranscript(saved.transcript);
+      }
+      setIsReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [presentationId, setPending]);
 
   const projectState = useCallback(
     () =>
@@ -323,7 +398,7 @@ export function useAiChat() {
   const send = useCallback(
     async (userText: string) => {
       const trimmed = userText.trim();
-      if (!trimmed || phase) return;
+      if (!trimmed || phase || !isReady) return;
 
       append("user", trimmed);
 
@@ -359,15 +434,31 @@ export function useAiChat() {
       owed.current = [];
 
       await runPlanner();
+      persist();
     },
-    [append, phase, projectState, runPlanner, setPending, setPlanStatus],
+    [append, isReady, persist, phase, projectState, runPlanner, setPending, setPlanStatus],
   );
 
   const approve = useCallback(async () => {
     const open = pending.current;
-    if (!open || phase) return;
+    if (!open || phase || !isReady) return;
     setPlanStatus(open.entryId, "approved");
     setPending(null);
+
+    // Write-ahead: if the page goes away mid-build, what comes back is a plan
+    // marked as interrupted, not one still waiting to be approved.
+    persist({
+      owed: [
+        { type: "tool_result", tool_use_id: open.toolUseId, content: BUILD_INTERRUPTED },
+      ],
+      transcript: [
+        {
+          id: nextEntryId(),
+          role: "error",
+          text: "The page was reloaded during the build. Part of the plan may have been applied.",
+        },
+      ],
+    });
 
     const brief = builderBrief(open.plan, requests.current);
     requests.current = [];
@@ -448,9 +539,12 @@ export function useAiChat() {
         content: planResult(outcome),
       },
     ];
+    persist();
   }, [
     append,
     callModel,
+    isReady,
+    persist,
     phase,
     projectState,
     runPhase,
@@ -473,13 +567,15 @@ export function useAiChat() {
     owed.current = [];
     requests.current = [];
     setPending(null);
-    setTranscript([]);
-  }, [setPending]);
+    updateTranscript(() => []);
+    void deleteChat(presentationId);
+  }, [presentationId, setPending, updateTranscript]);
 
   return {
     transcript,
     phase,
     isBusy: phase !== null,
+    isReady,
     hasPendingPlan: pendingPlan !== null,
     send,
     approve,
