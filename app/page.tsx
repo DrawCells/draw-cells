@@ -1,12 +1,39 @@
+import { Container, Typography } from "@mui/material";
 import { redirect } from "next/navigation";
 import React, { Suspense } from "react";
 import { getSessionUser, isAdminEmail } from "../lib/auth";
 import { signPreviewUrl } from "../lib/presentationPreviews";
 import { createSupabaseServerClient } from "../lib/supabaseServer";
+import HomeHeader from "../src/Header/components/HomeHeader";
 import Home from "../src/Home/components/Home";
+import PresentationsSkeleton from "../src/Home/components/PresentationsSkeleton";
 
-export default async function HomePage() {
+// Everything outside the <Suspense> is prerendered at build time into a static
+// shell that the CDN serves right away, even while the function cold-starts.
+// The user's presentations need the session cookie, so they render per request
+// and stream into the same response, replacing the skeleton.
+export default function HomePage() {
+  return (
+    <>
+      <HomeHeader />
+      <Container maxWidth={false} sx={{ mt: 3 }}>
+        <Typography variant="h5" sx={{ mb: 2 }}>
+          My Presentations
+        </Typography>
+        <Suspense fallback={<PresentationsSkeleton />}>
+          <UserPresentations />
+        </Suspense>
+      </Container>
+    </>
+  );
+}
+
+async function UserPresentations() {
+  // getSessionUser() waits for the real request (see lib/auth.ts), so the
+  // clock-based preview signing below is request-time too.
   const user = await getSessionUser();
+  // proxy.ts redirects signed-out visitors before the page is served; this
+  // only catches a session that expired in between.
   if (!user) redirect("/login");
 
   // RLS scopes this to the current user's presentations.
@@ -37,11 +64,9 @@ export default async function HomePage() {
   const presentations = Object.fromEntries(rows);
 
   return (
-    <Suspense>
-      <Home
-        user={{ ...user, isAdmin: isAdminEmail(user.email) }}
-        presentations={presentations}
-      />
-    </Suspense>
+    <Home
+      user={{ ...user, isAdmin: isAdminEmail(user.email) }}
+      presentations={presentations}
+    />
   );
 }

@@ -28,8 +28,10 @@ export async function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
-  // Redirect unauthenticated users away from protected routes.
-  if (pathname.startsWith("/presentations/") && !user) {
+  // Redirect unauthenticated users away from protected routes. "/" is handled
+  // here rather than in the page: its list streams in after the static shell
+  // has been sent, too late for a server-side redirect.
+  if ((pathname === "/" || pathname.startsWith("/presentations/")) && !user) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 

@@ -2,7 +2,6 @@
 
 import { useEffect } from "react";
 import { useDispatch } from "react-redux";
-import HomeHeader from "../../Header/components/HomeHeader";
 import PresentationsList from "./PresentationsList";
 import { setUser } from "../reducers";
 
@@ -25,10 +24,7 @@ export default function Home({ user, presentations }: HomeProps) {
     dispatch(setUser(user));
   }, [dispatch, user]);
 
-  return (
-    <>
-      <HomeHeader />
-      <PresentationsList user={user} initialPresentations={presentations} />
-    </>
-  );
+  // HomeHeader sits in the page's static shell and picks the user up from the
+  // store once this streams in.
+  return <PresentationsList user={user} initialPresentations={presentations} />;
 }

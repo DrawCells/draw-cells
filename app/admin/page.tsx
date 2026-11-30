@@ -135,6 +135,11 @@ async function listFlags(): Promise<{
   return { flags, grants };
 }
 
+// Reads the session before rendering anything, so there is no static shell
+// to prerender: render the whole page per request, as before Cache
+// Components. app/page.tsx shows the streaming alternative.
+export const instant = false;
+
 export default async function AdminPage() {
   const sessionUser = await getSessionUser();
   if (!sessionUser) redirect("/login");

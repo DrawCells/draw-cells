@@ -12,6 +12,11 @@ import { FeedbackItem } from "../../../src/Feedback/types";
 const LIMIT = 500;
 const SCREENSHOT_URL_TTL = 60 * 60; // seconds
 
+// Reads the session before rendering anything, so there is no static shell
+// to prerender: render the whole page per request, as before Cache
+// Components. app/page.tsx shows the streaming alternative.
+export const instant = false;
+
 export default async function AdminFeedbackPage() {
   const sessionUser = await getSessionUser();
   if (!sessionUser) redirect("/login");
