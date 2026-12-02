@@ -513,18 +513,9 @@ function AnimationCanvas() {
   }, [selectedSprites]);
 
   // CANVAS SCROLLING
+  // The stage is a plain element inside the scroll container and scrolls with
+  // it; nothing needs to follow the scroll position.
   const scrollContainerRef: any = useRef(null);
-  const [stagePosition, setStagePosition] = useState({ x: 0, y: 0 });
-  useEffect(() => {
-    function repositionStage() {
-      var dx = scrollContainerRef.current.scrollLeft;
-      var dy = scrollContainerRef.current.scrollTop;
-
-      setStagePosition({ x: dx, y: dy });
-    }
-    scrollContainerRef.current.addEventListener("scroll", repositionStage);
-    repositionStage();
-  }, []);
 
   // DRAG SELECT
   const [selectionRect, setSelectionRect] = useState({ x: 0, y: 0, width: 0, height: 0, visible: false });
@@ -772,7 +763,6 @@ function AnimationCanvas() {
             <div
               id="container"
               style={{
-                transform: `translate(${stagePosition.x}px, ${stagePosition.y}px)`,
                 cursor: cursor,
               }}
             >
@@ -798,8 +788,6 @@ function AnimationCanvas() {
                   onMouseUp={handleStageMouseUp}
                   onContextMenu={handleContextMenu}
                   scale={{ x: scale, y: scale }}
-                  x={stagePosition.x}
-                  y={stagePosition.y}
                   offsetX={-(canvasWidth / 2 + OFFSET) * (1 / scale)}
                   offsetY={-(canvasHeight / 2 + OFFSET) * (1 / scale)}
                   // style={{backgroundColor: 'white'}}
