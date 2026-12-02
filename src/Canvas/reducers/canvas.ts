@@ -6,6 +6,7 @@ const initialState: CanvasState = {
   scale: 1,
   width: DEFAULT_CANVAS_WIDTH,
   height: DEFAULT_CANVAS_HEIGHT,
+  showGrid: false,
 }
 
 interface Action {
@@ -18,6 +19,8 @@ export interface CanvasState {
   // Size of the presentation's canvas (the white viewport), in canvas units.
   width: number
   height: number
+  // Grid overlay on the canvas; objects snap to it while it shows.
+  showGrid: boolean
 }
 
 export const canvas = (state: CanvasState = initialState, action: Action): CanvasState => {
@@ -36,6 +39,12 @@ export const canvas = (state: CanvasState = initialState, action: Action): Canva
         ...state,
         width: payload.width,
         height: payload.height,
+      }
+    }
+    case Actions.SET_SHOW_GRID: {
+      return {
+        ...state,
+        showGrid: payload.show,
       }
     }
     // The presentation load carries its canvas size alongside the frames.

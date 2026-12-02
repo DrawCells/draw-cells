@@ -1,6 +1,7 @@
 export const Actions = {
   SET_CANVAS_SCALE: 'SET_CANVAS_SCALE',
   SET_CANVAS_SIZE: 'SET_CANVAS_SIZE',
+  SET_SHOW_GRID: 'SET_SHOW_GRID',
 }
 
 export const zoomIn = () => ({
@@ -16,4 +17,9 @@ export const zoomOut = () => ({
 export const setCanvasSize = (width: number, height: number) => ({
   type: Actions.SET_CANVAS_SIZE,
   payload: {width, height},
+})
+
+export const setShowGrid = (show: boolean) => ({
+  type: Actions.SET_SHOW_GRID,
+  payload: {show},
 })
