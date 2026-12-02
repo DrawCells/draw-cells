@@ -38,8 +38,16 @@ import CanvasText from "../../Sprites/CanvasText";
 import CanvasArrow from "../../Sprites/CanvasArrow";
 import State from "../../stateInterface";
 import { renderFrameThumbnail, loadSpriteImage } from "../../helpers";
-import { setGridSize, setShowGrid, zoomIn, zoomOut } from "../actions";
 import {
+  setCanvasScale,
+  setGridSize,
+  setGridSnap,
+  setShowGrid,
+  zoomIn,
+  zoomOut,
+} from "../actions";
+import {
+  fitScale,
   gridLines,
   loadGridSettings,
   saveGridSettings,
@@ -49,6 +57,7 @@ import {
 import { useAutosave } from "../useAutosave";
 import { useMissingThumbnails } from "../useMissingThumbnails";
 import AnimationCanvasPreview from "./AnimationCanvasPreview";
+import CanvasControls from "./CanvasControls";
 import ContextMenu from "./ContextMenu";
 import { CustomDragLayer } from "./CustomDragLayer";
 import { useParams } from "next/navigation";
@@ -153,6 +162,7 @@ function AnimationCanvas() {
   const canvasHeight = useSelector((state: State) => state.canvas.height);
   const showGrid = useSelector((state: State) => state.canvas.showGrid);
   const gridSize = useSelector((state: State) => state.canvas.gridSize);
+  const gridSnap = useSelector((state: State) => state.canvas.gridSnap);
   const canvasContainer = useRef<any>(null);
   const dndContainerRef = useRef<any>(null);
 
@@ -212,11 +222,12 @@ function AnimationCanvas() {
   }, [presentationId, dispatch]);
 
   // Grid settings are remembered per browser: read them once the editor
-  // mounts, then write back whatever the Properties tab or ⌘' changes.
+  // mounts, then write back whatever the view controls or ⌘' change.
   useEffect(() => {
-    const { show, size } = loadGridSettings();
+    const { show, size, snap } = loadGridSettings();
     dispatch(setShowGrid(show));
     dispatch(setGridSize(size));
+    dispatch(setGridSnap(snap));
   }, [dispatch]);
   // The first run still holds the store defaults (the load above lands on the
   // next render), so skip it rather than overwrite what was just read.
@@ -226,8 +237,8 @@ function AnimationCanvas() {
       skipFirstGridSave.current = false;
       return;
     }
-    saveGridSettings({ show: showGrid, size: gridSize });
-  }, [showGrid, gridSize]);
+    saveGridSettings({ show: showGrid, size: gridSize, snap: gridSnap });
+  }, [showGrid, gridSize, gridSnap]);
 
   // DEBOUNCED SAVE TO DB, with retries and a sign-in prompt when it fails.
   const canvasSize = React.useMemo(
@@ -651,11 +662,11 @@ function AnimationCanvas() {
   };
 
   // SNAP TO GRID
-  // While the grid shows, a dragged object's top-left corner (of its on-screen
+  // While the grid shows (and snapping is on), a dragged object's top-left corner (of its on-screen
   // bounds, so rotated objects work too) jumps to the nearest intersection.
   // Holding Alt/Option drags freely.
   const handleDragMove = (e: any) => {
-    if (!showGrid || e.evt?.altKey) return;
+    if (!showGrid || !gridSnap || e.evt?.altKey) return;
     const node = e.target;
     const box = node.getClientRect({
       relativeTo: node.getLayer(),
@@ -674,7 +685,7 @@ function AnimationCanvas() {
     evt: MouseEvent,
   ) => {
     const tr = trRef.current;
-    if (!showGrid || evt?.altKey || !tr) return newPos;
+    if (!showGrid || !gridSnap || evt?.altKey || !tr) return newPos;
     if (tr.getActiveAnchor() === "rotater") return newPos;
     const toScreen = tr.getLayer().getAbsoluteTransform().copy();
     const local = toScreen.copy().invert().point(newPos);
@@ -683,6 +694,43 @@ function AnimationCanvas() {
       y: snapToGrid(local.y, gridSize),
     });
   };
+
+  // FIT TO SCREEN
+  // Zoom so the whole canvas shows, then scroll it to the middle once the new
+  // zoom has drawn. The scroll is measured off where Konva actually drew the
+  // canvas rather than worked out from the stage offsets.
+  const [fitRequest, setFitRequest] = useState(0);
+  const handleFit = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const MARGIN = 48;
+    dispatch(
+      setCanvasScale(
+        fitScale(
+          { width: canvasWidth, height: canvasHeight },
+          {
+            width: el.clientWidth - 2 * MARGIN,
+            height: el.clientHeight - 2 * MARGIN,
+          },
+        ),
+      ),
+    );
+    setFitRequest((n) => n + 1);
+  };
+  useEffect(() => {
+    if (!fitRequest) return;
+    const el = scrollContainerRef.current;
+    const stage = stageRef.current;
+    const viewport = viewportRef.current;
+    if (!el || !stage || !viewport) return;
+    const rect = viewport.getClientRect({ skipShadow: true, skipStroke: true });
+    const stageBox = stage.container().getBoundingClientRect();
+    const view = el.getBoundingClientRect();
+    el.scrollBy(
+      stageBox.left + rect.x + rect.width / 2 - (view.left + el.clientWidth / 2),
+      stageBox.top + rect.y + rect.height / 2 - (view.top + el.clientHeight / 2),
+    );
+  }, [fitRequest]);
 
   // SET CURSOR
   const [cursor, setCursor] = useState("default");
@@ -963,6 +1011,7 @@ function AnimationCanvas() {
           </div>
         </div>
       </div>
+      <CanvasControls onFit={handleFit} />
     </div>
   );
 }

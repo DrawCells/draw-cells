@@ -1,13 +1,12 @@
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import TuneIcon from '@mui/icons-material/Tune';
-import { Box, IconButton, Input, MenuItem, Select, Slider, Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, Tooltip, Typography, useTheme } from '@mui/material';
+import { Box, IconButton, Input, MenuItem, Select, Slider, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, Tooltip, Typography, useTheme } from '@mui/material';
 import React, { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useParams } from 'next/navigation';
 import ChatPanel from '../../Ai/components/ChatPanel';
-import { setCanvasSize, setGridSize, setShowGrid } from '../../Canvas/actions';
-import { GRID_SIZES } from '../../Canvas/grid';
+import { setCanvasSize } from '../../Canvas/actions';
 import { CANVAS_MAX_SIZE, CANVAS_MIN_SIZE, CANVAS_SIZE_PRESETS, rightDrawerAssistantWidth, rightDrawerWidth } from '../../constants';
 import { useFeatureFlag } from '../../FeatureFlags/FeatureFlagsProvider';
 import { setFrameTitle, updateSpritesByIds } from '../../Frames/actions';
@@ -247,54 +246,11 @@ function CanvasProperties() {
           </Typography>
         </TableCell>
       </TableRow>
-    </>
-  );
-}
-
-// Grid overlay settings. They're a per-browser preference rather than part of
-// the presentation, so they change the store only (no save, no undo entry);
-// the canvas writes them to localStorage.
-function GridProperties() {
-  const dispatch = useDispatch();
-  const showGrid = useSelector((state: State) => state.canvas.showGrid);
-  const gridSize = useSelector((state: State) => state.canvas.gridSize);
-
-  return (
-    <>
-      <SectionHeader title="Grid" />
-      <TableRow key="gridShow">
-        <TableCell>Show grid</TableCell>
-        <TableCell>
-          <Switch
-            checked={showGrid}
-            onChange={(e) => dispatch(setShowGrid(e.target.checked))}
-            size="small"
-            inputProps={{ 'aria-label': 'Show grid' }}
-          />
-        </TableCell>
-      </TableRow>
-      <TableRow key="gridSize">
-        <TableCell>Size</TableCell>
-        <TableCell>
-          <Select
-            value={gridSize}
-            onChange={(e) => dispatch(setGridSize(Number(e.target.value)))}
-            size="small"
-            fullWidth
-          >
-            {GRID_SIZES.map((size) => (
-              <MenuItem key={size} value={size}>
-                {size} px
-              </MenuItem>
-            ))}
-          </Select>
-        </TableCell>
-      </TableRow>
-      <TableRow key="gridHint">
+      <TableRow key="canvasGridHint">
         <TableCell colSpan={2}>
           <Typography variant="caption" color="text.secondary" component="p">
-            Objects snap to the grid while it shows. Hold Alt/Option to place
-            them freely. ⌘' shows or hides it.
+            The grid and snapping are in the view controls at the bottom right
+            of the canvas.
           </Typography>
         </TableCell>
       </TableRow>
@@ -784,7 +740,6 @@ function PropertiesTable() {
               <>
                 <FrameProperties />
                 <CanvasProperties />
-                <GridProperties />
               </>
             )}
           </TableBody>
