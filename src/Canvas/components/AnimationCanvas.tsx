@@ -7,8 +7,6 @@ import { HTML5Backend } from "react-dnd-html5-backend";
 import { Layer, Rect, Shape, Stage, Transformer } from "react-konva";
 import { useDispatch, useSelector } from "react-redux";
 import {
-  DEFAULT_CANVAS_HEIGHT,
-  DEFAULT_CANVAS_WIDTH,
   leftDrawerWidth,
   OFFSET,
 } from "../../constants";
@@ -193,6 +191,8 @@ function AnimationCanvas() {
 
   // LOADING FROM DB
   const [isLoading, setIsLoading] = useState(false);
+  // Bumped to centre the canvas once it has rendered: after a load or a fit.
+  const [centreRequest, setCentreRequest] = useState(0);
   useEffect(() => {
     hasLoadedRef.current = false;
     setIsLoading(true);
@@ -202,21 +202,9 @@ function AnimationCanvas() {
       dispatch(loadInitialData(data));
       hasLoadedRef.current = true;
       setIsLoading(false);
-
-      // Read the size from the response: the store's copy isn't visible to
-      // this closure until the next render.
-      const loadedWidth = data?.canvasWidth || DEFAULT_CANVAS_WIDTH;
-      const loadedHeight = data?.canvasHeight || DEFAULT_CANVAS_HEIGHT;
-      // Centre the viewport in the scrollable area. Measured off the scroll
-      // container itself rather than the window, because the editor now sits
-      // inside a padded card and no longer spans the viewport.
-      const el = scrollContainerRef.current;
-      if (el) {
-        el.scrollTo(
-          (loadedWidth * 2 + OFFSET * 2 - el.clientWidth) / 2,
-          (loadedHeight * 2 + OFFSET * 2 - el.clientHeight) / 2,
-        );
-      }
+      // The canvas only mounts once the spinner goes, on the next render, so
+      // centring is left to the effect below rather than done here.
+      setCentreRequest((n) => n + 1);
     };
     getData();
   }, [presentationId, dispatch]);
@@ -687,10 +675,7 @@ function AnimationCanvas() {
   };
 
   // FIT TO SCREEN
-  // Zoom so the whole canvas shows, then scroll it to the middle once the new
-  // zoom has drawn. The scroll is measured off where Konva actually drew the
-  // canvas rather than worked out from the stage offsets.
-  const [fitRequest, setFitRequest] = useState(0);
+  // Zoom so the whole canvas shows, then centre it (below).
   const handleFit = () => {
     const el = scrollContainerRef.current;
     if (!el) return;
@@ -706,10 +691,16 @@ function AnimationCanvas() {
         ),
       ),
     );
-    setFitRequest((n) => n + 1);
+    setCentreRequest((n) => n + 1);
   };
+
+  // CENTRE THE CANVAS
+  // Scrolls the canvas to the middle of the visible area, after a load or a
+  // fit. Runs as an effect so the canvas (and any new zoom) has rendered
+  // first, and measures where Konva actually drew it rather than working it
+  // out from the stage offsets.
   useEffect(() => {
-    if (!fitRequest) return;
+    if (!centreRequest) return;
     const el = scrollContainerRef.current;
     const stage = stageRef.current;
     const viewport = viewportRef.current;
@@ -721,7 +712,7 @@ function AnimationCanvas() {
       stageBox.left + rect.x + rect.width / 2 - (view.left + el.clientWidth / 2),
       stageBox.top + rect.y + rect.height / 2 - (view.top + el.clientHeight / 2),
     );
-  }, [fitRequest]);
+  }, [centreRequest]);
 
   // SET CURSOR
   const [cursor, setCursor] = useState("default");
