@@ -8,7 +8,6 @@ import {
   CardActions,
   CardContent,
   CardMedia,
-  Container,
   Grid,
   Stack,
   Typography,
@@ -59,10 +58,7 @@ export default function PresentationsList({
   };
 
   return (
-    <Container maxWidth={false} sx={{ mt: 3 }}>
-      <Typography variant="h5" sx={{ mb: 2 }}>
-        My Presentations
-      </Typography>
+    <>
       {Object.entries(presentations).length > 0 && (
         <Grid container spacing={2}>
           {Object.entries(presentations).map(([id, val]: any) => (
@@ -127,6 +123,6 @@ export default function PresentationsList({
           </Grid>
         </Grid>
       )}
-    </Container>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { cache } from "react";
 import { createSupabaseServerClient } from "./supabaseServer";
 
@@ -13,7 +14,15 @@ import { createSupabaseServerClient } from "./supabaseServer";
 //
 // cache() makes repeated calls within one render (getSessionUser, then
 // getAdminUser) share a single lookup.
+//
+// connection(): validating the session compares the token's expiry with the
+// clock (supabase-js calls Date.now()), which Cache Components forbids before
+// a real request arrives, e.g. while prefetching a page per session. Waiting
+// for the request also makes everything after a session read (date ranges,
+// signed URLs) request-time. In route handlers and server actions, which
+// always run per request, it resolves at once.
 export const getSessionUser = cache(async () => {
+  await connection();
   const supabase = await createSupabaseServerClient();
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;

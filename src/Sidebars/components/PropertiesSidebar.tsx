@@ -456,6 +456,31 @@ function ChaoticAnimationProperties({currentSprite}: any) {
   )
 }
 
+// Stands in for PropertiesSidebar while the feature flags stream in (they
+// decide whether it has an Assistant tab). Same box, no contents, so nothing
+// shifts when the real sidebar replaces it.
+export function PropertiesSidebarPlaceholder() {
+  const theme = useTheme()
+  const isOpen = useSelector((state: State) => state.sidebars.isPropertiesOpen)
+  const railWidth = parseInt(theme.spacing(6).replace('px', ''))
+
+  return (
+    <Box
+      aria-busy="true"
+      sx={{
+        position: 'absolute',
+        top: 0,
+        right: 0,
+        height: '100%',
+        width: isOpen ? rightDrawerWidth : railWidth,
+        bgcolor: '#fff',
+        borderLeft: 'solid 1px #ddd',
+        zIndex: 5,
+      }}
+    />
+  )
+}
+
 // The right sidebar. Collapsed it is a narrow rail with one icon per tab;
 // expanded it shows a collapse chevron beside the tab selector. With the
 // ai_agent flag off there is no Assistant tab: one icon, and a plain heading in

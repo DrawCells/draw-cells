@@ -3,7 +3,7 @@
 import AccountCircle from "@mui/icons-material/AccountCircle";
 import ArrowDropDown from "@mui/icons-material/ArrowDropDown";
 import { AppBar, Button, Menu, MenuItem, Stack, Toolbar } from "@mui/material";
-import React, { useEffect, useState, useTransition } from "react";
+import React, { useState, useTransition } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import State from "../../stateInterface";
 import { setUser } from "../../Home/reducers";
@@ -16,13 +16,8 @@ const HomeHeader = () => {
   const dispatch = useDispatch();
   const user = useSelector((state: State) => state.home.user);
   const [anchorEl, setAnchorEl] = useState(null);
-  const [hasMounted, setHasMounted] = useState(false);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
-
-  useEffect(() => {
-    setHasMounted(true);
-  }, []);
 
   const handleLogOut = async () => {
     await logoutAction();
@@ -44,8 +39,6 @@ const HomeHeader = () => {
       }
     });
   };
-
-  if (!hasMounted) return null;
 
   return (
     <AppBar
@@ -74,7 +67,8 @@ const HomeHeader = () => {
             </Button>
           )}
         </Stack>
-        {!user && (
+        {/* undefined means the session hasn't streamed in yet: show neither. */}
+        {user === null && (
           <Button color="inherit" onClick={() => router.push("/login")}>
             Log in
           </Button>
