@@ -38,8 +38,14 @@ import CanvasText from "../../Sprites/CanvasText";
 import CanvasArrow from "../../Sprites/CanvasArrow";
 import State from "../../stateInterface";
 import { renderFrameThumbnail, loadSpriteImage } from "../../helpers";
-import { setShowGrid, zoomIn, zoomOut } from "../actions";
-import { gridLines, loadShowGrid, snapBoxOffset, snapToGrid } from "../grid";
+import { setGridSize, setShowGrid, zoomIn, zoomOut } from "../actions";
+import {
+  gridLines,
+  loadGridSettings,
+  saveGridSettings,
+  snapBoxOffset,
+  snapToGrid,
+} from "../grid";
 import { useAutosave } from "../useAutosave";
 import { useMissingThumbnails } from "../useMissingThumbnails";
 import AnimationCanvasPreview from "./AnimationCanvasPreview";
@@ -146,6 +152,7 @@ function AnimationCanvas() {
   const canvasWidth = useSelector((state: State) => state.canvas.width);
   const canvasHeight = useSelector((state: State) => state.canvas.height);
   const showGrid = useSelector((state: State) => state.canvas.showGrid);
+  const gridSize = useSelector((state: State) => state.canvas.gridSize);
   const canvasContainer = useRef<any>(null);
   const dndContainerRef = useRef<any>(null);
 
@@ -204,10 +211,23 @@ function AnimationCanvas() {
     getData();
   }, [presentationId, dispatch]);
 
-  // The grid toggle is remembered per browser; read it once the editor mounts.
+  // Grid settings are remembered per browser: read them once the editor
+  // mounts, then write back whatever the Properties tab or ⌘' changes.
   useEffect(() => {
-    dispatch(setShowGrid(loadShowGrid()));
+    const { show, size } = loadGridSettings();
+    dispatch(setShowGrid(show));
+    dispatch(setGridSize(size));
   }, [dispatch]);
+  // The first run still holds the store defaults (the load above lands on the
+  // next render), so skip it rather than overwrite what was just read.
+  const skipFirstGridSave = useRef(true);
+  useEffect(() => {
+    if (skipFirstGridSave.current) {
+      skipFirstGridSave.current = false;
+      return;
+    }
+    saveGridSettings({ show: showGrid, size: gridSize });
+  }, [showGrid, gridSize]);
 
   // DEBOUNCED SAVE TO DB, with retries and a sign-in prompt when it fails.
   const canvasSize = React.useMemo(
@@ -426,10 +446,16 @@ function AnimationCanvas() {
     );
   }, [dispatch, prevDelta]);
 
-  // GROUP / UNGROUP KEYBOARD SHORTCUTS
+  // GRID / GROUP / UNGROUP KEYBOARD SHORTCUTS
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if ((e.metaKey || e.ctrlKey) && e.key === "'") {
+        // Showing the grid edits nothing, so it stays available while the AI works.
+        e.preventDefault();
+        dispatch(setShowGrid(!showGrid));
+        return;
+      }
       if (isAiBusy) return;
       if (e.metaKey || e.ctrlKey) {
         const ids = selectedSprites.map((s) => s.id);
@@ -444,7 +470,7 @@ function AnimationCanvas() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [dispatch, selectedSprites, isAiBusy]);
+  }, [dispatch, selectedSprites, isAiBusy, showGrid]);
 
   // SPRITE SELECTION
   const handleSelectSprite = (e: any, id: number | string) => {
@@ -636,7 +662,7 @@ function AnimationCanvas() {
       skipShadow: true,
       skipStroke: true,
     });
-    const { dx, dy } = snapBoxOffset(box);
+    const { dx, dy } = snapBoxOffset(box, gridSize);
     if (dx || dy) node.position({ x: node.x() + dx, y: node.y() + dy });
   };
 
@@ -652,7 +678,10 @@ function AnimationCanvas() {
     if (tr.getActiveAnchor() === "rotater") return newPos;
     const toScreen = tr.getLayer().getAbsoluteTransform().copy();
     const local = toScreen.copy().invert().point(newPos);
-    return toScreen.point({ x: snapToGrid(local.x), y: snapToGrid(local.y) });
+    return toScreen.point({
+      x: snapToGrid(local.x, gridSize),
+      y: snapToGrid(local.y, gridSize),
+    });
   };
 
   // SET CURSOR
@@ -750,11 +779,11 @@ function AnimationCanvas() {
                         strokeWidth={1 / scale}
                         sceneFunc={(ctx, shape) => {
                           ctx.beginPath();
-                          for (const x of gridLines(canvasWidth)) {
+                          for (const x of gridLines(canvasWidth, gridSize)) {
                             ctx.moveTo(x, 0);
                             ctx.lineTo(x, canvasHeight);
                           }
-                          for (const y of gridLines(canvasHeight)) {
+                          for (const y of gridLines(canvasHeight, gridSize)) {
                             ctx.moveTo(0, y);
                             ctx.lineTo(canvasWidth, y);
                           }

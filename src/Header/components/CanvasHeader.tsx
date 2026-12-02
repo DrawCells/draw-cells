@@ -3,8 +3,6 @@ import Edit from "@mui/icons-material/Edit";
 import Save from "@mui/icons-material/Save";
 import Undo from "@mui/icons-material/Undo";
 import Redo from "@mui/icons-material/Redo";
-import GridOn from "@mui/icons-material/GridOn";
-import GridOff from "@mui/icons-material/GridOff";
 import {
   AppBar,
   Box,
@@ -16,15 +14,13 @@ import {
   Typography,
   useTheme,
 } from "@mui/material";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useParams, useRouter } from "next/navigation";
 import { renamePresentation } from "../actions";
 import { updatePresentationTitle, undo, redo } from "../../Frames/actions";
 import { toggleModal } from "../../Presentation/actions";
 import State from "../../stateInterface";
-import { setShowGrid } from "../../Canvas/actions";
-import { saveShowGrid } from "../../Canvas/grid";
 import ExportVideo from "./ExportVideo";
 import FeedbackButton from "../../Feedback/components/FeedbackButton";
 import SaveIndicator from "./SaveIndicator";
@@ -51,12 +47,6 @@ const CanvasHeader = () => {
     (state: State) => state.frames._future.length > 0 && !state.sidebars.isAiBusy,
   );
 
-  const showGrid = useSelector((state: State) => state.canvas.showGrid);
-  const toggleGrid = useCallback(() => {
-    saveShowGrid(!showGrid);
-    dispatch(setShowGrid(!showGrid));
-  }, [dispatch, showGrid]);
-
   useEffect(() => {
     setCurrentTitle(presentationTitle);
   }, [presentationTitle]);
@@ -64,15 +54,9 @@ const CanvasHeader = () => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (isAiBusy) return;
       const isMac = navigator.platform.toUpperCase().includes("MAC");
       const modifier = isMac ? e.metaKey : e.ctrlKey;
-      if (modifier && e.key === "'") {
-        // Toggling the grid edits nothing, so it stays on while the AI works.
-        e.preventDefault();
-        toggleGrid();
-        return;
-      }
-      if (isAiBusy) return;
       if (modifier && e.key === "z" && !e.shiftKey) {
         e.preventDefault();
         dispatch(undo());
@@ -83,7 +67,7 @@ const CanvasHeader = () => {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [dispatch, isAiBusy, toggleGrid]);
+  }, [dispatch, isAiBusy]);
 
   const handleSave = async () => {
     await renamePresentation(presentationId, currentTitle);
@@ -146,18 +130,6 @@ const CanvasHeader = () => {
           )}
           <SaveIndicator />
         </Box>
-        <Tooltip title={showGrid ? "Hide grid (⌘')" : "Show grid (⌘')"}>
-          <IconButton
-            color="inherit"
-            onClick={toggleGrid}
-            size="small"
-            aria-pressed={showGrid}
-            aria-label={showGrid ? "Hide grid" : "Show grid"}
-            sx={{ mr: 1 }}
-          >
-            {showGrid ? <GridOn /> : <GridOff />}
-          </IconButton>
-        </Tooltip>
         <Tooltip title="Undo (⌘Z)">
           <span>
             <IconButton

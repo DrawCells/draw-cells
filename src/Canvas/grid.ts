@@ -2,11 +2,13 @@
 // unit-tested. Coordinates are canvas units, with (0, 0) at the canvas's
 // top-left corner, which is where the grid starts.
 
-export const GRID_SIZE = 20;
+// Spacing choices offered in the Properties tab, in canvas units.
+export const GRID_SIZES = [10, 20, 25, 50];
+export const DEFAULT_GRID_SIZE = 20;
 
-const STORAGE_KEY = "scillustrate:showGrid";
+const STORAGE_KEY = "scillustrate:grid";
 
-export function snapToGrid(value: number, size: number = GRID_SIZE): number {
+export function snapToGrid(value: number, size: number = DEFAULT_GRID_SIZE): number {
   return Math.round(value / size) * size;
 }
 
@@ -22,7 +24,7 @@ export interface Box {
 // with grid lines whatever their size.
 export function snapBoxOffset(
   box: Box,
-  size: number = GRID_SIZE,
+  size: number = DEFAULT_GRID_SIZE,
 ): { dx: number; dy: number } {
   return {
     dx: snapToGrid(box.x, size) - box.x,
@@ -32,25 +34,49 @@ export function snapBoxOffset(
 
 // Positions of the grid lines inside a canvas of the given size, edges left
 // out: the canvas border already draws them.
-export function gridLines(length: number, size: number = GRID_SIZE): number[] {
+export function gridLines(length: number, size: number = DEFAULT_GRID_SIZE): number[] {
   const lines: number[] = [];
   for (let p = size; p < length; p += size) lines.push(p);
   return lines;
 }
 
-// The grid toggle is a per-browser preference, not part of the presentation.
-export function loadShowGrid(): boolean {
+export interface GridSettings {
+  show: boolean;
+  size: number;
+}
+
+export const DEFAULT_GRID_SETTINGS: GridSettings = {
+  show: false,
+  size: DEFAULT_GRID_SIZE,
+};
+
+// Reads stored settings, falling back field by field so a stale or hand-edited
+// value can't put an unsupported size on the canvas.
+export function parseGridSettings(raw: string | null): GridSettings {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === "1";
+    const parsed = JSON.parse(raw ?? "{}");
+    return {
+      show: parsed?.show === true,
+      size: GRID_SIZES.includes(parsed?.size) ? parsed.size : DEFAULT_GRID_SIZE,
+    };
   } catch {
-    return false;
+    return DEFAULT_GRID_SETTINGS;
   }
 }
 
-export function saveShowGrid(show: boolean) {
+// The grid is a per-browser preference, not part of the presentation.
+export function loadGridSettings(): GridSettings {
   try {
-    window.localStorage.setItem(STORAGE_KEY, show ? "1" : "0");
+    return parseGridSettings(window.localStorage.getItem(STORAGE_KEY));
   } catch {
-    // Private mode or storage disabled: the toggle still works for this visit.
+    return DEFAULT_GRID_SETTINGS;
+  }
+}
+
+export function saveGridSettings(settings: GridSettings) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Private mode or storage disabled: the settings still apply this visit.
   }
 }

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gridLines, snapBoxOffset, snapToGrid } from "./grid";
+import {
+  DEFAULT_GRID_SETTINGS,
+  gridLines,
+  parseGridSettings,
+  snapBoxOffset,
+  snapToGrid,
+} from "./grid";
 
 test("values round to the nearest grid line", () => {
   assert.equal(snapToGrid(0, 20), 0);
@@ -28,4 +34,20 @@ test("grid lines fill the canvas without doubling its edges", () => {
   assert.deepEqual(gridLines(100, 20), [20, 40, 60, 80]);
   assert.deepEqual(gridLines(90, 20), [20, 40, 60, 80]);
   assert.deepEqual(gridLines(15, 20), []);
+});
+
+test("stored grid settings are read back", () => {
+  assert.deepEqual(parseGridSettings('{"show":true,"size":50}'), {
+    show: true,
+    size: 50,
+  });
+});
+
+test("missing or broken grid settings fall back to the defaults", () => {
+  assert.deepEqual(parseGridSettings(null), DEFAULT_GRID_SETTINGS);
+  assert.deepEqual(parseGridSettings("not json"), DEFAULT_GRID_SETTINGS);
+  assert.deepEqual(parseGridSettings('{"show":true,"size":7}'), {
+    show: true,
+    size: 20,
+  });
 });

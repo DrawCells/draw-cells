@@ -1,12 +1,14 @@
 import { Actions } from '../actions'
 import { Actions as FramesActions } from '../../Frames/actions'
 import { DEFAULT_CANVAS_HEIGHT, DEFAULT_CANVAS_WIDTH } from '../../constants'
+import { DEFAULT_GRID_SIZE } from '../grid'
 
 const initialState: CanvasState = {
   scale: 1,
   width: DEFAULT_CANVAS_WIDTH,
   height: DEFAULT_CANVAS_HEIGHT,
   showGrid: false,
+  gridSize: DEFAULT_GRID_SIZE,
 }
 
 interface Action {
@@ -21,6 +23,8 @@ export interface CanvasState {
   height: number
   // Grid overlay on the canvas; objects snap to it while it shows.
   showGrid: boolean
+  // Grid spacing, in canvas units.
+  gridSize: number
 }
 
 export const canvas = (state: CanvasState = initialState, action: Action): CanvasState => {
@@ -45,6 +49,12 @@ export const canvas = (state: CanvasState = initialState, action: Action): Canva
       return {
         ...state,
         showGrid: payload.show,
+      }
+    }
+    case Actions.SET_GRID_SIZE: {
+      return {
+        ...state,
+        gridSize: payload.size,
       }
     }
     // The presentation load carries its canvas size alongside the frames.
