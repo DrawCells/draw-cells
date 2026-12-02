@@ -6,8 +6,6 @@ import { SPRITE_TO_SVG_ELEMENT_MAP } from "../../../src/constants";
 // import { JSDOM } from "jsdom";
 // import createDOMPurify from "dompurify";
 
-export const runtime = "nodejs"; // ensure Node runtime for fs access
-
 // Put your SVGs under /public/svg (recommended)
 const BASE_DIR = path.join(process.cwd(), "public", "assets", "cells");
 

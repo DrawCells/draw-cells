@@ -1,7 +1,7 @@
 "use client";
 
 import { Box, CircularProgress, useTheme } from "@mui/material";
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import { DndProvider, useDrop, XYCoord } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
 import { Layer, Rect, Stage, Transformer } from "react-konva";
@@ -29,7 +29,9 @@ import { Sprite } from "../../Frames/reducers/frames";
 import Header from "../../Header/components/CanvasHeader";
 import PresentationModal from "../../Presentation/components/PresentationModal";
 import FramesSidebar from "../../Sidebars/components/FramesSidebar";
-import PropertiesSidebar from "../../Sidebars/components/PropertiesSidebar";
+import PropertiesSidebar, {
+  PropertiesSidebarPlaceholder,
+} from "../../Sidebars/components/PropertiesSidebar";
 import SpritesSidebar from "../../Sidebars/components/SpritesSidebar";
 import CanvasSprite from "../../Sprites/CanvasSprite";
 import CanvasText from "../../Sprites/CanvasText";
@@ -72,7 +74,11 @@ export default function AnimationCanvasContainer() {
           <AnimationCanvas />
           <SpritesSidebar />
           <FramesSidebar />
-          <PropertiesSidebar />
+          {/* Reads the ai_agent flag, which streams in after the page shell:
+              only this sidebar waits for it, not the whole editor. */}
+          <Suspense fallback={<PropertiesSidebarPlaceholder />}>
+            <PropertiesSidebar />
+          </Suspense>
           {isAiBusy && (
             // Locks the workspace — canvas, sidebars, drag-and-drop — while
             // an AI turn runs. The turn's edits still render through it; the
