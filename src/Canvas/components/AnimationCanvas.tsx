@@ -4,11 +4,9 @@ import { Box, CircularProgress, useTheme } from "@mui/material";
 import React, { Suspense, useEffect, useRef, useState } from "react";
 import { DndProvider, useDrop, XYCoord } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
-import { Layer, Rect, Stage, Transformer } from "react-konva";
+import { Layer, Rect, Shape, Stage, Transformer } from "react-konva";
 import { useDispatch, useSelector } from "react-redux";
 import {
-  DEFAULT_CANVAS_HEIGHT,
-  DEFAULT_CANVAS_WIDTH,
   leftDrawerWidth,
   OFFSET,
 } from "../../constants";
@@ -38,10 +36,26 @@ import CanvasText from "../../Sprites/CanvasText";
 import CanvasArrow from "../../Sprites/CanvasArrow";
 import State from "../../stateInterface";
 import { renderFrameThumbnail, loadSpriteImage } from "../../helpers";
-import { zoomIn, zoomOut } from "../actions";
+import {
+  setCanvasScale,
+  setGridSize,
+  setGridSnap,
+  setShowGrid,
+  zoomIn,
+  zoomOut,
+} from "../actions";
+import {
+  fitScale,
+  gridLines,
+  loadGridSettings,
+  saveGridSettings,
+  snapBoxOffset,
+  snapToGrid,
+} from "../grid";
 import { useAutosave } from "../useAutosave";
 import { useMissingThumbnails } from "../useMissingThumbnails";
 import AnimationCanvasPreview from "./AnimationCanvasPreview";
+import CanvasControls from "./CanvasControls";
 import ContextMenu from "./ContextMenu";
 import { CustomDragLayer } from "./CustomDragLayer";
 import { useParams } from "next/navigation";
@@ -144,6 +158,9 @@ function AnimationCanvas() {
   const scale = useSelector((state: State) => state.canvas.scale);
   const canvasWidth = useSelector((state: State) => state.canvas.width);
   const canvasHeight = useSelector((state: State) => state.canvas.height);
+  const showGrid = useSelector((state: State) => state.canvas.showGrid);
+  const gridSize = useSelector((state: State) => state.canvas.gridSize);
+  const gridSnap = useSelector((state: State) => state.canvas.gridSnap);
   const canvasContainer = useRef<any>(null);
   const dndContainerRef = useRef<any>(null);
 
@@ -174,6 +191,8 @@ function AnimationCanvas() {
 
   // LOADING FROM DB
   const [isLoading, setIsLoading] = useState(false);
+  // Bumped to centre the canvas once it has rendered: after a load or a fit.
+  const [centreRequest, setCentreRequest] = useState(0);
   useEffect(() => {
     hasLoadedRef.current = false;
     setIsLoading(true);
@@ -183,24 +202,31 @@ function AnimationCanvas() {
       dispatch(loadInitialData(data));
       hasLoadedRef.current = true;
       setIsLoading(false);
-
-      // Read the size from the response: the store's copy isn't visible to
-      // this closure until the next render.
-      const loadedWidth = data?.canvasWidth || DEFAULT_CANVAS_WIDTH;
-      const loadedHeight = data?.canvasHeight || DEFAULT_CANVAS_HEIGHT;
-      // Centre the viewport in the scrollable area. Measured off the scroll
-      // container itself rather than the window, because the editor now sits
-      // inside a padded card and no longer spans the viewport.
-      const el = scrollContainerRef.current;
-      if (el) {
-        el.scrollTo(
-          (loadedWidth * 2 + OFFSET * 2 - el.clientWidth) / 2,
-          (loadedHeight * 2 + OFFSET * 2 - el.clientHeight) / 2,
-        );
-      }
+      // The canvas only mounts once the spinner goes, on the next render, so
+      // centring is left to the effect below rather than done here.
+      setCentreRequest((n) => n + 1);
     };
     getData();
   }, [presentationId, dispatch]);
+
+  // Grid settings are remembered per browser: read them once the editor
+  // mounts, then write back whatever the view controls or ⌘' change.
+  useEffect(() => {
+    const { show, size, snap } = loadGridSettings();
+    dispatch(setShowGrid(show));
+    dispatch(setGridSize(size));
+    dispatch(setGridSnap(snap));
+  }, [dispatch]);
+  // The first run still holds the store defaults (the load above lands on the
+  // next render), so skip it rather than overwrite what was just read.
+  const skipFirstGridSave = useRef(true);
+  useEffect(() => {
+    if (skipFirstGridSave.current) {
+      skipFirstGridSave.current = false;
+      return;
+    }
+    saveGridSettings({ show: showGrid, size: gridSize, snap: gridSnap });
+  }, [showGrid, gridSize, gridSnap]);
 
   // DEBOUNCED SAVE TO DB, with retries and a sign-in prompt when it fails.
   const canvasSize = React.useMemo(
@@ -419,10 +445,16 @@ function AnimationCanvas() {
     );
   }, [dispatch, prevDelta]);
 
-  // GROUP / UNGROUP KEYBOARD SHORTCUTS
+  // GRID / GROUP / UNGROUP KEYBOARD SHORTCUTS
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if ((e.metaKey || e.ctrlKey) && e.key === "'") {
+        // Showing the grid edits nothing, so it stays available while the AI works.
+        e.preventDefault();
+        dispatch(setShowGrid(!showGrid));
+        return;
+      }
       if (isAiBusy) return;
       if (e.metaKey || e.ctrlKey) {
         const ids = selectedSprites.map((s) => s.id);
@@ -437,7 +469,7 @@ function AnimationCanvas() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [dispatch, selectedSprites, isAiBusy]);
+  }, [dispatch, selectedSprites, isAiBusy, showGrid]);
 
   // SPRITE SELECTION
   const handleSelectSprite = (e: any, id: number | string) => {
@@ -469,18 +501,9 @@ function AnimationCanvas() {
   }, [selectedSprites]);
 
   // CANVAS SCROLLING
+  // The stage is a plain element inside the scroll container and scrolls with
+  // it; nothing needs to follow the scroll position.
   const scrollContainerRef: any = useRef(null);
-  const [stagePosition, setStagePosition] = useState({ x: 0, y: 0 });
-  useEffect(() => {
-    function repositionStage() {
-      var dx = scrollContainerRef.current.scrollLeft;
-      var dy = scrollContainerRef.current.scrollTop;
-
-      setStagePosition({ x: dx, y: dy });
-    }
-    scrollContainerRef.current.addEventListener("scroll", repositionStage);
-    repositionStage();
-  }, []);
 
   // DRAG SELECT
   const [selectionRect, setSelectionRect] = useState({ x: 0, y: 0, width: 0, height: 0, visible: false });
@@ -617,6 +640,80 @@ function AnimationCanvas() {
     );
   };
 
+  // SNAP TO GRID
+  // While the grid shows (and snapping is on), a dragged object's top-left corner (of its on-screen
+  // bounds, so rotated objects work too) jumps to the nearest intersection.
+  // Holding Alt/Option drags freely.
+  const handleDragMove = (e: any) => {
+    if (!showGrid || !gridSnap || e.evt?.altKey) return;
+    const node = e.target;
+    const box = node.getClientRect({
+      relativeTo: node.getLayer(),
+      skipShadow: true,
+      skipStroke: true,
+    });
+    const { dx, dy } = snapBoxOffset(box, gridSize);
+    if (dx || dy) node.position({ x: node.x() + dx, y: node.y() + dy });
+  };
+
+  // Resize handles snap to intersections the same way. Konva hands them over
+  // in stage pixels, so map into canvas units and back.
+  const snapAnchor = (
+    _oldPos: { x: number; y: number },
+    newPos: { x: number; y: number },
+    evt: MouseEvent,
+  ) => {
+    const tr = trRef.current;
+    if (!showGrid || !gridSnap || evt?.altKey || !tr) return newPos;
+    if (tr.getActiveAnchor() === "rotater") return newPos;
+    const toScreen = tr.getLayer().getAbsoluteTransform().copy();
+    const local = toScreen.copy().invert().point(newPos);
+    return toScreen.point({
+      x: snapToGrid(local.x, gridSize),
+      y: snapToGrid(local.y, gridSize),
+    });
+  };
+
+  // FIT TO SCREEN
+  // Zoom so the whole canvas shows, then centre it (below).
+  const handleFit = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const MARGIN = 48;
+    dispatch(
+      setCanvasScale(
+        fitScale(
+          { width: canvasWidth, height: canvasHeight },
+          {
+            width: el.clientWidth - 2 * MARGIN,
+            height: el.clientHeight - 2 * MARGIN,
+          },
+        ),
+      ),
+    );
+    setCentreRequest((n) => n + 1);
+  };
+
+  // CENTRE THE CANVAS
+  // Scrolls the canvas to the middle of the visible area, after a load or a
+  // fit. Runs as an effect so the canvas (and any new zoom) has rendered
+  // first, and measures where Konva actually drew it rather than working it
+  // out from the stage offsets.
+  useEffect(() => {
+    if (!centreRequest) return;
+    const el = scrollContainerRef.current;
+    const stage = stageRef.current;
+    const viewport = viewportRef.current;
+    if (!el || !stage || !viewport) return;
+    const rect = viewport.getClientRect({ skipShadow: true, skipStroke: true });
+    const stageBox = stage.container().getBoundingClientRect();
+    const view = el.getBoundingClientRect();
+    el.scrollBy(
+      stageBox.left + rect.x + rect.width / 2 - (view.left + el.clientWidth / 2),
+      stageBox.top + rect.y + rect.height / 2 - (view.top + el.clientHeight / 2),
+    );
+  }, [centreRequest]);
+
   // SET CURSOR
   const [cursor, setCursor] = useState("default");
 
@@ -657,7 +754,6 @@ function AnimationCanvas() {
             <div
               id="container"
               style={{
-                transform: `translate(${stagePosition.x}px, ${stagePosition.y}px)`,
                 cursor: cursor,
               }}
             >
@@ -683,8 +779,6 @@ function AnimationCanvas() {
                   onMouseUp={handleStageMouseUp}
                   onContextMenu={handleContextMenu}
                   scale={{ x: scale, y: scale }}
-                  x={stagePosition.x}
-                  y={stagePosition.y}
                   offsetX={-(canvasWidth / 2 + OFFSET) * (1 / scale)}
                   offsetY={-(canvasHeight / 2 + OFFSET) * (1 / scale)}
                   // style={{backgroundColor: 'white'}}
@@ -705,6 +799,25 @@ function AnimationCanvas() {
                       fillPatternRepeat="no-repeat"
                       fill={currentFrameBgUrl ? undefined : "white"}
                     />
+                    {showGrid && (
+                      <Shape
+                        listening={false}
+                        stroke="rgba(110, 120, 135, 0.22)"
+                        strokeWidth={1 / scale}
+                        sceneFunc={(ctx, shape) => {
+                          ctx.beginPath();
+                          for (const x of gridLines(canvasWidth, gridSize)) {
+                            ctx.moveTo(x, 0);
+                            ctx.lineTo(x, canvasHeight);
+                          }
+                          for (const y of gridLines(canvasHeight, gridSize)) {
+                            ctx.moveTo(0, y);
+                            ctx.lineTo(canvasWidth, y);
+                          }
+                          ctx.strokeShape(shape);
+                        }}
+                      />
+                    )}
                     {sprites?.map((s: Sprite) => {
                       shapeRefs.current[s.id] = React.createRef();
                       const nextFrameSprite = nextFrame?.sprites.find(
@@ -746,6 +859,7 @@ function AnimationCanvas() {
                               offsetX={s.width / 2}
                               offsetY={s.height / 2}
                               draggable={!!isSelected}
+                              onDragMove={handleDragMove}
                               onDragEnd={(e: any) => handleDrag(e, s.position)}
                               onCommit={(fields: Record<string, any>) =>
                                 dispatch(
@@ -773,6 +887,7 @@ function AnimationCanvas() {
                               offsetX={s.width / 2}
                               offsetY={s.height / 2}
                               draggable={!!isSelected}
+                              onDragMove={handleDragMove}
                               onDragEnd={(e: any) => handleDrag(e, s.position)}
                             />
                           ) : (
@@ -795,6 +910,7 @@ function AnimationCanvas() {
                               offsetX={s.width / 2}
                               offsetY={s.height / 2}
                               draggable={!!isSelected}
+                              onDragMove={handleDragMove}
                               onDragEnd={(e: any) => handleDrag(e, s.position)}
                             />
                           )}
@@ -863,6 +979,7 @@ function AnimationCanvas() {
                           }
                           return newBox;
                         }}
+                        anchorDragBoundFunc={snapAnchor}
                         onTransformEnd={handleTransform}
                       />
                     )}
@@ -873,6 +990,7 @@ function AnimationCanvas() {
           </div>
         </div>
       </div>
+      <CanvasControls onFit={handleFit} />
     </div>
   );
 }

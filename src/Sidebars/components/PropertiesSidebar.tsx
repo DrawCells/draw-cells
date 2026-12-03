@@ -246,6 +246,14 @@ function CanvasProperties() {
           </Typography>
         </TableCell>
       </TableRow>
+      <TableRow key="canvasGridHint">
+        <TableCell colSpan={2}>
+          <Typography variant="caption" color="text.secondary" component="p">
+            The grid and snapping are in the view controls at the bottom right
+            of the canvas.
+          </Typography>
+        </TableCell>
+      </TableRow>
     </>
   );
 }
