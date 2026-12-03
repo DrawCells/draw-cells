@@ -30,7 +30,8 @@ import {
   setGridSnap,
   setShowGrid,
 } from "../actions";
-import { GRID_SIZES, MAX_SCALE, MIN_SCALE, zoomStep } from "../grid";
+import { GRID_SIZES } from "../grid";
+import { MAX_SCALE, MIN_SCALE, zoomStep } from "../viewport";
 
 const BORDER = "#E2E7E4";
 
@@ -209,19 +210,30 @@ export default function CanvasControls({ onFit }: { onFit: () => void }) {
           </IconButton>
         </span>
       </Tooltip>
-      <Typography
-        aria-live="polite"
-        aria-label={`Zoom ${Math.round(scale * 100)}%`}
-        sx={{
-          width: 44,
-          textAlign: "center",
-          fontSize: 12,
-          fontWeight: 600,
-          color: "#3E4A45",
-        }}
-      >
-        {Math.round(scale * 100)}%
-      </Typography>
+      <Tooltip title="Reset to 100%">
+        <Box
+          component="button"
+          onClick={() => dispatch(setCanvasScale(1))}
+          aria-live="polite"
+          aria-label={`Zoom ${Math.round(scale * 100)}%, reset to 100%`}
+          sx={{
+            width: 44,
+            height: 32,
+            border: 0,
+            borderRadius: "8px",
+            bgcolor: "transparent",
+            cursor: "pointer",
+            textAlign: "center",
+            fontSize: 12,
+            fontWeight: 600,
+            fontFamily: "inherit",
+            color: "#3E4A45",
+            "&:hover": { bgcolor: "#EEF2F0", color: "#17221D" },
+          }}
+        >
+          {Math.round(scale * 100)}%
+        </Box>
+      </Tooltip>
       <Tooltip title="Zoom in">
         <span>
           <IconButton

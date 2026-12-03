@@ -85,30 +85,3 @@ export function saveGridSettings(settings: GridSettings) {
   }
 }
 
-// Zoom limits, kept from the Cmd+scroll zoom: past 100% the canvas outgrows
-// the stage around it.
-export const MIN_SCALE = 0.5;
-export const MAX_SCALE = 1;
-
-const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
-
-// The zoom buttons move to the next whole ten percent in that direction, so a
-// Cmd+scroll zoom of 83% steps to 90% or 80% rather than 93% or 73%.
-export function zoomStep(scale: number, direction: 1 | -1): number {
-  const tenths = scale * 10;
-  const next =
-    direction > 0
-      ? Math.floor(tenths + 1e-6) + 1
-      : Math.ceil(tenths - 1e-6) - 1;
-  return clampScale(next / 10);
-}
-
-// The largest zoom at which the whole canvas fits the visible area.
-export function fitScale(
-  canvas: { width: number; height: number },
-  visible: { width: number; height: number },
-): number {
-  return clampScale(
-    Math.min(visible.width / canvas.width, visible.height / canvas.height),
-  );
-}

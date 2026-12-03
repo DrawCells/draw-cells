@@ -1,15 +1,18 @@
 "use client";
 
 import { Box, CircularProgress, useTheme } from "@mui/material";
-import React, { Suspense, useEffect, useRef, useState } from "react";
+import React, {
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { DndProvider, useDrop, XYCoord } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
 import { Layer, Rect, Shape, Stage, Transformer } from "react-konva";
 import { useDispatch, useSelector } from "react-redux";
-import {
-  leftDrawerWidth,
-  OFFSET,
-} from "../../constants";
+import { leftDrawerWidth } from "../../constants";
 import {
   addCurrentSprite,
   addSprite,
@@ -41,11 +44,8 @@ import {
   setGridSize,
   setGridSnap,
   setShowGrid,
-  zoomIn,
-  zoomOut,
 } from "../actions";
 import {
-  fitScale,
   gridLines,
   loadGridSettings,
   saveGridSettings,
@@ -55,6 +55,14 @@ import {
 import { useAutosave } from "../useAutosave";
 import { useMissingThumbnails } from "../useMissingThumbnails";
 import AnimationCanvasPreview from "./AnimationCanvasPreview";
+import {
+  canvasPadding,
+  centredScroll,
+  fitScale,
+  scrollAfterZoom,
+  scrollLength,
+  wheelZoom,
+} from "../viewport";
 import CanvasControls from "./CanvasControls";
 import ContextMenu from "./ContextMenu";
 import { CustomDragLayer } from "./CustomDragLayer";
@@ -191,8 +199,8 @@ function AnimationCanvas() {
 
   // LOADING FROM DB
   const [isLoading, setIsLoading] = useState(false);
-  // Bumped to centre the canvas once it has rendered: after a load or a fit.
-  const [centreRequest, setCentreRequest] = useState(0);
+  // Set to centre the canvas on the next layout pass: after a load or a fit.
+  const pendingCentre = useRef(false);
   useEffect(() => {
     hasLoadedRef.current = false;
     setIsLoading(true);
@@ -201,10 +209,10 @@ function AnimationCanvas() {
       const data = await res.json();
       dispatch(loadInitialData(data));
       hasLoadedRef.current = true;
-      setIsLoading(false);
       // The canvas only mounts once the spinner goes, on the next render, so
-      // centring is left to the effect below rather than done here.
-      setCentreRequest((n) => n + 1);
+      // centring is left to the layout pass below rather than done here.
+      pendingCentre.current = true;
+      setIsLoading(false);
     };
     getData();
   }, [presentationId, dispatch]);
@@ -316,17 +324,29 @@ function AnimationCanvas() {
     position: "relative",
   };
 
-  const largeContainerStyle = {
-    width: 2 * canvasWidth + 2 * OFFSET,
-    height: 2 * canvasHeight + 2 * OFFSET,
-    overflow: "hidden",
+  // VIEWPORT
+  // The stage is only as big as the visible area and stays pinned in view
+  // (position: sticky) while the large container behind it scrolls; scrolling
+  // moves what the stage draws instead (see src/Canvas/viewport.ts). That keeps
+  // the drawing surface small at any zoom: a stage sized to the whole zoomed
+  // area would be tens of millions of pixels at 400%.
+  const [viewSize, setViewSize] = useState({ width: 0, height: 0 });
+  const padX = canvasPadding(canvasWidth, scale, viewSize.width);
+  const padY = canvasPadding(canvasHeight, scale, viewSize.height);
+
+  const largeContainerStyle: React.CSSProperties = {
+    position: "relative",
+    width: scrollLength(canvasWidth, scale, padX),
+    height: scrollLength(canvasHeight, scale, padY),
     backgroundColor: "#f0f0f0",
   };
 
-  const scrollContainerStyle = {
-    width: "calc(100%)",
-    height: "calc(100%)",
-    overflow: "auto",
+  // Scrollbars always show, so the visible size doesn't change when content
+  // starts or stops overflowing (which would move the padding, and back).
+  const scrollContainerStyle: React.CSSProperties = {
+    width: "100%",
+    height: "100%",
+    overflow: "scroll",
   };
 
   // DRAG AND DROP FROM SIDEBAR
@@ -420,30 +440,32 @@ function AnimationCanvas() {
   });
   drop(dndContainerRef);
 
-  // RESIZE BY CMD + SCROLL
-  const [prevDelta, setPrevDelta] = useState(0);
+  // ZOOM BY CMD + SCROLL OR PINCH
+  // Trackpad pinches arrive as wheel events with ctrlKey set. The zoom keeps
+  // the point under the pointer still. scaleRef runs ahead of the store so a
+  // burst of events before the next render compounds rather than repeats.
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
+  // Where the next zoom should be anchored, in pixels from the view's edge.
+  // Unset means the middle of the view (the zoom buttons).
+  const pendingAnchor = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
-    window.addEventListener(
-      "wheel",
-      function (event) {
-        if (event.metaKey) {
-          event.preventDefault();
-          if (event.deltaY !== prevDelta) {
-            setPrevDelta((currentPrevDelta) => {
-              if (event.deltaY < 0 && event.deltaY !== currentPrevDelta) {
-                dispatch(zoomIn());
-              }
-              if (event.deltaY > 0 && event.deltaY !== currentPrevDelta) {
-                dispatch(zoomOut());
-              }
-              return event.deltaY;
-            });
-          }
-        }
-      },
-      { passive: false },
-    );
-  }, [dispatch, prevDelta]);
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.metaKey && !e.ctrlKey) return;
+      e.preventDefault();
+      const next = wheelZoom(scaleRef.current, e.deltaY, e.deltaMode);
+      // At a limit nothing changes, and no render would clear the anchor.
+      if (next === scaleRef.current) return;
+      const box = el.getBoundingClientRect();
+      pendingAnchor.current = { x: e.clientX - box.left, y: e.clientY - box.top };
+      scaleRef.current = next;
+      dispatch(setCanvasScale(next));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [isLoading, dispatch]);
 
   // GRID / GROUP / UNGROUP KEYBOARD SHORTCUTS
   useEffect(() => {
@@ -676,6 +698,7 @@ function AnimationCanvas() {
 
   // FIT TO SCREEN
   // Zoom so the whole canvas shows, then centre it (below).
+  const [, forceRender] = useState(0);
   const handleFit = () => {
     const el = scrollContainerRef.current;
     if (!el) return;
@@ -691,28 +714,91 @@ function AnimationCanvas() {
         ),
       ),
     );
-    setCentreRequest((n) => n + 1);
+    pendingCentre.current = true;
+    // Re-render even when the zoom is already right, so the centring runs.
+    forceRender((n) => n + 1);
   };
 
-  // CENTRE THE CANVAS
-  // Scrolls the canvas to the middle of the visible area, after a load or a
-  // fit. Runs as an effect so the canvas (and any new zoom) has rendered
-  // first, and measures where Konva actually drew it rather than working it
-  // out from the stage offsets.
+  // Follow the visible area's size: window resizes and the sidebars sliding
+  // open or shut. The scroll container is replaced when loading finishes.
   useEffect(() => {
-    if (!centreRequest) return;
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const measure = () =>
+      setViewSize((prev) =>
+        prev.width === el.clientWidth && prev.height === el.clientHeight
+          ? prev
+          : { width: el.clientWidth, height: el.clientHeight },
+      );
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isLoading]);
+
+  // Places what the stage draws for the current scroll position.
+  const layoutRef = useRef<{ scale: number; padX: number; padY: number } | null>(null);
+  const scrollRef = useRef({ left: 0, top: 0 });
+  const positionStage = () => {
     const el = scrollContainerRef.current;
     const stage = stageRef.current;
-    const viewport = viewportRef.current;
-    if (!el || !stage || !viewport) return;
-    const rect = viewport.getClientRect({ skipShadow: true, skipStroke: true });
-    const stageBox = stage.container().getBoundingClientRect();
-    const view = el.getBoundingClientRect();
-    el.scrollBy(
-      stageBox.left + rect.x + rect.width / 2 - (view.left + el.clientWidth / 2),
-      stageBox.top + rect.y + rect.height / 2 - (view.top + el.clientHeight / 2),
-    );
-  }, [centreRequest]);
+    const layout = layoutRef.current;
+    if (!el || !stage || !layout) return;
+    scrollRef.current = { left: el.scrollLeft, top: el.scrollTop };
+    stage.position({
+      x: layout.padX - el.scrollLeft,
+      y: layout.padY - el.scrollTop,
+    });
+    stage.batchDraw();
+  };
+
+  // LAYOUT PASS, after every render and before paint: centre the canvas when
+  // asked, otherwise keep the anchor point still across a zoom, then place
+  // the stage. It waits until the measured view size has caught up, since the
+  // padding and scroll range depend on it.
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    if (
+      el.clientWidth !== viewSize.width ||
+      el.clientHeight !== viewSize.height
+    ) {
+      return;
+    }
+    const prev = layoutRef.current;
+    if (pendingCentre.current) {
+      el.scrollLeft = centredScroll(canvasWidth, scale, padX, viewSize.width);
+      el.scrollTop = centredScroll(canvasHeight, scale, padY, viewSize.height);
+      pendingCentre.current = false;
+      pendingAnchor.current = null;
+    } else if (prev && prev.scale !== scale) {
+      const anchor = pendingAnchor.current ?? {
+        x: viewSize.width / 2,
+        y: viewSize.height / 2,
+      };
+      // The scroll from before this render: the browser may already have
+      // clamped el.scrollLeft to a shrunken container.
+      el.scrollLeft = scrollAfterZoom({
+        scroll: scrollRef.current.left,
+        anchor: anchor.x,
+        padBefore: prev.padX,
+        scaleBefore: prev.scale,
+        padAfter: padX,
+        scaleAfter: scale,
+      });
+      el.scrollTop = scrollAfterZoom({
+        scroll: scrollRef.current.top,
+        anchor: anchor.y,
+        padBefore: prev.padY,
+        scaleBefore: prev.scale,
+        padAfter: padY,
+        scaleAfter: scale,
+      });
+      pendingAnchor.current = null;
+    }
+    layoutRef.current = { scale, padX, padY };
+    positionStage();
+  });
 
   // SET CURSOR
   const [cursor, setCursor] = useState("default");
@@ -737,7 +823,7 @@ function AnimationCanvas() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          overflow: "scroll",
+          overflow: "hidden",
         }}
       >
         <ContextMenu menuState={menuState} setMenuState={setMenuState} />
@@ -745,6 +831,7 @@ function AnimationCanvas() {
           id="scroll-container"
           style={scrollContainerStyle}
           ref={scrollContainerRef}
+          onScroll={positionStage}
         >
           <div
             id="large-container"
@@ -754,13 +841,18 @@ function AnimationCanvas() {
             <div
               id="container"
               style={{
+                position: "sticky",
+                top: 0,
+                left: 0,
+                width: viewSize.width,
+                height: viewSize.height,
                 cursor: cursor,
               }}
             >
               <React.Suspense>
                 <Stage
-                  width={2 * canvasWidth + 2 * OFFSET}
-                  height={2 * canvasHeight + 2 * OFFSET}
+                  width={viewSize.width}
+                  height={viewSize.height}
                   ref={stageRef}
                   onClick={(e: any) => {
                     if (didDragSelect.current) {
@@ -778,10 +870,8 @@ function AnimationCanvas() {
                   onMouseMove={handleStageMouseMove}
                   onMouseUp={handleStageMouseUp}
                   onContextMenu={handleContextMenu}
+                  // x/y are set by positionStage from the scroll position.
                   scale={{ x: scale, y: scale }}
-                  offsetX={-(canvasWidth / 2 + OFFSET) * (1 / scale)}
-                  offsetY={-(canvasHeight / 2 + OFFSET) * (1 / scale)}
-                  // style={{backgroundColor: 'white'}}
                 >
                   <Layer>
                     <Rect
