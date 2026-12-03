@@ -8,7 +8,7 @@ import { Layer, Rect, Shape, Stage, Transformer } from "react-konva";
 import { useDispatch, useSelector } from "react-redux";
 import { useParams } from "next/navigation";
 import { leftDrawerWidth } from "../../constants";
-import { unselectAllSprites, updateSpriteById } from "../../Frames/actions";
+import { unselectAllSprites } from "../../Frames/actions";
 import { Sprite } from "../../Frames/reducers/frames";
 import Header from "../../Header/components/CanvasHeader";
 import PresentationModal from "../../Presentation/components/PresentationModal";
@@ -17,9 +17,6 @@ import PropertiesSidebar, {
   PropertiesSidebarPlaceholder,
 } from "../../Sidebars/components/PropertiesSidebar";
 import SpritesSidebar from "../../Sidebars/components/SpritesSidebar";
-import CanvasSprite from "../../Sprites/CanvasSprite";
-import CanvasText from "../../Sprites/CanvasText";
-import CanvasArrow from "../../Sprites/CanvasArrow";
 import State from "../../stateInterface";
 import { gridLines } from "../grid";
 import { useAutosave } from "../hooks/useAutosave";
@@ -35,8 +32,8 @@ import { useMissingThumbnails } from "../hooks/useMissingThumbnails";
 import { usePresentationLoader } from "../hooks/usePresentationLoader";
 import { useSidebarDrop } from "../hooks/useSidebarDrop";
 import { useSpriteEditing } from "../hooks/useSpriteEditing";
-import AnimationCanvasPreview from "./AnimationCanvasPreview";
 import CanvasControls from "./CanvasControls";
+import CanvasSpriteNode from "./CanvasSpriteNode";
 import ContextMenu from "./ContextMenu";
 import { CustomDragLayer } from "./CustomDragLayer";
 
@@ -305,102 +302,24 @@ function AnimationCanvas() {
                       />
                     )}
                     {sprites?.map((s: Sprite) => {
+                      const id = s.id.toString();
                       editing.shapeRefs.current[s.id] = React.createRef();
-                      const nextFrameSprite = nextFrame?.sprites.find(
-                        (s2) => s2.id.toString() === s.id.toString(),
-                      );
-                      const isSelected = selectedSprites.find(
-                        (s2) => s2.id.toString() === s.id.toString(),
-                      );
                       return (
-                        <React.Fragment key={s.id}>
-                          {isSelected && nextFrameSprite && (
-                            <AnimationCanvasPreview
-                              from={s}
-                              to={nextFrameSprite}
-                            />
+                        <CanvasSpriteNode
+                          key={s.id}
+                          sprite={s}
+                          nextFrameSprite={nextFrame?.sprites.find(
+                            (s2) => s2.id.toString() === id,
                           )}
-                          {s.kind === "text" ? (
-                            <CanvasText
-                              text={s.text}
-                              fontSize={s.fontSize}
-                              fontFamily={s.fontFamily}
-                              fill={s.fill}
-                              align={s.align}
-                              fontStyle={s.fontStyle}
-                              x={s.position.x}
-                              y={s.position.y}
-                              width={s.width}
-                              height={s.height}
-                              rotation={s.rotation}
-                              onSelect={(e: MouseEvent) => {
-                                editing.selectSprite(e, s.id);
-                              }}
-                              ref={editing.shapeRefs.current[s.id]}
-                              spriteId={s.id}
-                              onMouseEnter={() =>
-                                setCursor(isSelected ? "move" : "pointer")
-                              }
-                              onMouseLeave={() => setCursor("default")}
-                              offsetX={s.width / 2}
-                              offsetY={s.height / 2}
-                              draggable={!!isSelected}
-                              onDragMove={snapping.onDragMove}
-                              onDragEnd={(e: any) => editing.onDragEnd(e, s.position)}
-                              onCommit={(fields: Record<string, any>) =>
-                                dispatch(
-                                  updateSpriteById({ id: s.id, fields }),
-                                )
-                              }
-                            />
-                          ) : s.kind === "arrow" ? (
-                            <CanvasArrow
-                              stroke={s.stroke}
-                              x={s.position.x}
-                              y={s.position.y}
-                              width={s.width}
-                              height={s.height}
-                              rotation={s.rotation}
-                              onSelect={(e: MouseEvent) => {
-                                editing.selectSprite(e, s.id);
-                              }}
-                              ref={editing.shapeRefs.current[s.id]}
-                              spriteId={s.id}
-                              onMouseEnter={() =>
-                                setCursor(isSelected ? "move" : "pointer")
-                              }
-                              onMouseLeave={() => setCursor("default")}
-                              offsetX={s.width / 2}
-                              offsetY={s.height / 2}
-                              draggable={!!isSelected}
-                              onDragMove={snapping.onDragMove}
-                              onDragEnd={(e: any) => editing.onDragEnd(e, s.position)}
-                            />
-                          ) : (
-                            <CanvasSprite
-                              backgroundUrl={s.backgroundUrl}
-                              x={s.position.x}
-                              y={s.position.y}
-                              width={s.width}
-                              height={s.height}
-                              rotation={s.rotation}
-                              onSelect={(e: MouseEvent) => {
-                                editing.selectSprite(e, s.id);
-                              }}
-                              ref={editing.shapeRefs.current[s.id]}
-                              spriteId={s.id}
-                              onMouseEnter={() =>
-                                setCursor(isSelected ? "move" : "pointer")
-                              }
-                              onMouseLeave={() => setCursor("default")}
-                              offsetX={s.width / 2}
-                              offsetY={s.height / 2}
-                              draggable={!!isSelected}
-                              onDragMove={snapping.onDragMove}
-                              onDragEnd={(e: any) => editing.onDragEnd(e, s.position)}
-                            />
+                          isSelected={selectedSprites.some(
+                            (s2) => s2.id.toString() === id,
                           )}
-                        </React.Fragment>
+                          nodeRef={editing.shapeRefs.current[s.id]}
+                          onSelect={editing.selectSprite}
+                          onDragMove={snapping.onDragMove}
+                          onDragEnd={editing.onDragEnd}
+                          onCursor={setCursor}
+                        />
                       );
                     })}
                     {selectedSprites.length > 1 &&
