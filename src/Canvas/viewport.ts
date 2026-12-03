@@ -14,9 +14,14 @@ export const MAX_SCALE = 4;
 // The levels the zoom buttons step through.
 export const ZOOM_LEVELS = [0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
-// Grey space kept around the canvas, in screen pixels, once it is larger than
-// the visible area.
-export const CANVAS_MARGIN = 200;
+// Grey space kept around the canvas, in canvas units, so it scales with the
+// zoom: half the canvas plus 200 on each side, as before zoom went past 100%.
+// Sprites parked there (half shown, or waiting to slide in) stay reachable at
+// any zoom.
+export const MARGIN_EXTRA = 200;
+
+export const canvasMargin = (canvasLength: number) =>
+  canvasLength / 2 + MARGIN_EXTRA;
 
 const EPSILON = 1e-6;
 
@@ -51,14 +56,17 @@ export function wheelZoom(scale: number, deltaY: number, deltaMode = 0): number 
   return clampScale(scale * Math.exp(-capped * 0.005));
 }
 
-// Padding before the canvas on one axis, in screen pixels: centred when the
-// zoomed canvas fits the visible area, a fixed margin when it doesn't.
+// Padding before the canvas on one axis, in screen pixels: the zoomed margin,
+// or more when that is needed to centre the canvas in the visible area.
 export function canvasPadding(
   canvasLength: number,
   scale: number,
   viewLength: number,
 ): number {
-  return Math.max(CANVAS_MARGIN, (viewLength - canvasLength * scale) / 2);
+  return Math.max(
+    canvasMargin(canvasLength) * scale,
+    (viewLength - canvasLength * scale) / 2,
+  );
 }
 
 // Size of the scrollable area on one axis.

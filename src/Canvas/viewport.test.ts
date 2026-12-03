@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   canvasPadding,
-  CANVAS_MARGIN,
   centredScroll,
   fitScale,
   MAX_SCALE,
@@ -41,9 +40,16 @@ test("wheel zoom is proportional and stays within limits", () => {
   assert.equal(wheelZoom(MIN_SCALE, 100), MIN_SCALE);
 });
 
-test("a canvas that fits is centred; a larger one gets the margin", () => {
-  assert.equal(canvasPadding(400, 1, 1000), 300);
-  assert.equal(canvasPadding(800, 2, 1000), CANVAS_MARGIN);
+test("the margin is half the canvas plus 200, in canvas units", () => {
+  // 800 wide: 600 canvas units of margin, so 600 px at 100%, 1200 px at 200%.
+  assert.equal(canvasPadding(800, 1, 1000), 600);
+  assert.equal(canvasPadding(800, 2, 1000), 1200);
+  assert.equal(canvasPadding(800, 0.5, 1000), 300);
+});
+
+test("a zoomed-out canvas gets more padding to stay centred", () => {
+  // At 25% the canvas is 200 px and its margin 150 px; centring needs 400.
+  assert.equal(canvasPadding(800, 0.25, 1000), 400);
 });
 
 test("centring puts the canvas's middle in the middle of the view", () => {
