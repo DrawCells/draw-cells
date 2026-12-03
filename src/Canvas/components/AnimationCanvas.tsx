@@ -249,26 +249,25 @@ function AnimationCanvas() {
     hasLoadedRef,
   );
 
-  // Get bg from db
+  // FRAME BACKGROUND
+  // Held in state and passed to the canvas rect as props, since the stage
+  // only mounts once the visible area has been measured and may not exist
+  // yet when the image arrives.
+  const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null);
   useEffect(() => {
     if (!currentFrameBgUrl) {
       // Drop the previous frame's image so it can't linger under the white fill.
-      viewportRef.current?.fillPatternImage(null);
+      setBgImage(null);
       return;
     }
     let cancelled = false;
     loadSpriteImage(currentFrameBgUrl).then((img) => {
-      if (cancelled || !img) return;
-      viewportRef.current.fillPatternImage(img);
-      viewportRef.current.fillPatternScale({
-        x: canvasWidth / img.width,
-        y: canvasHeight / img.height,
-      });
+      if (!cancelled && img) setBgImage(img);
     });
     return () => {
       cancelled = true;
     };
-  }, [currentFrameBgUrl, canvasWidth, canvasHeight]);
+  }, [currentFrameBgUrl]);
 
   // SAVE FRAME PREVIEW
   useEffect(() => {
@@ -512,15 +511,19 @@ function AnimationCanvas() {
   const trRef: any = useRef(null);
   const shapeRefs: any = useRef({});
 
+  // Konva can't draw a 0 × 0 stage (drawImage rejects its empty layer
+  // canvases), so the stage waits for the visible area to be measured.
+  const stageReady = viewSize.width > 0 && viewSize.height > 0;
+
   useEffect(() => {
-    if (selectedSprites.length > 0) {
+    if (selectedSprites.length > 0 && trRef.current) {
       // we need to attach transformer manually
       trRef.current.nodes(
         selectedSprites.map((s) => shapeRefs.current[s.id].current),
       );
       trRef.current.getLayer().batchDraw();
     }
-  }, [selectedSprites]);
+  }, [selectedSprites, stageReady]);
 
   // CANVAS SCROLLING
   // The stage is a plain element inside the scroll container and scrolls with
@@ -849,6 +852,7 @@ function AnimationCanvas() {
                 cursor: cursor,
               }}
             >
+              {stageReady && (
               <React.Suspense>
                 <Stage
                   width={viewSize.width}
@@ -887,6 +891,17 @@ function AnimationCanvas() {
                       shadowOffset={{ x: 10, y: 10 }}
                       shadowOpacity={0.1}
                       fillPatternRepeat="no-repeat"
+                      fillPatternImage={
+                        currentFrameBgUrl && bgImage ? bgImage : undefined
+                      }
+                      fillPatternScale={
+                        currentFrameBgUrl && bgImage
+                          ? {
+                              x: canvasWidth / bgImage.width,
+                              y: canvasHeight / bgImage.height,
+                            }
+                          : undefined
+                      }
                       fill={currentFrameBgUrl ? undefined : "white"}
                     />
                     {showGrid && (
@@ -1076,6 +1091,7 @@ function AnimationCanvas() {
                   </Layer>
                 </Stage>
               </React.Suspense>
+              )}
             </div>
           </div>
         </div>
