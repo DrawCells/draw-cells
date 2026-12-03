@@ -1,4 +1,11 @@
-import { RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useDispatch, useSelector } from "react-redux";
 import State from "../../stateInterface";
 import { setCanvasScale } from "../actions";
@@ -8,6 +15,7 @@ import {
   fitScale,
   scrollAfterZoom,
   scrollLength,
+  spriteBounds,
   wheelZoom,
 } from "../viewport";
 
@@ -38,9 +46,32 @@ export function useCanvasViewport({
   const canvasWidth = useSelector((state: State) => state.canvas.width);
   const canvasHeight = useSelector((state: State) => state.canvas.height);
 
+  const frames = useSelector((state: State) => state.frames.frames);
+  const currentFrame = useSelector((state: State) => state.frames.currentFrame);
+
+  // The scrollable area grows to reach sprites parked past the margin, in any
+  // frame, so it stays the same while moving between frames.
+  const bounds = useMemo(
+    () =>
+      spriteBounds(
+        [currentFrame, ...frames].flatMap((f) => f?.sprites ?? []),
+      ),
+    [frames, currentFrame],
+  );
+
   const [viewSize, setViewSize] = useState({ width: 0, height: 0 });
-  const padX = canvasPadding(canvasWidth, scale, viewSize.width);
-  const padY = canvasPadding(canvasHeight, scale, viewSize.height);
+  const padX = canvasPadding(
+    canvasWidth,
+    scale,
+    viewSize.width,
+    bounds ? { min: bounds.minX, max: bounds.maxX } : undefined,
+  );
+  const padY = canvasPadding(
+    canvasHeight,
+    scale,
+    viewSize.height,
+    bounds ? { min: bounds.minY, max: bounds.maxY } : undefined,
+  );
   // Konva can't draw a 0 × 0 stage (drawImage rejects its empty layer
   // canvases), so the stage waits for the visible area to be measured.
   const stageReady = viewSize.width > 0 && viewSize.height > 0;
@@ -94,7 +125,11 @@ export function useCanvasViewport({
 
   // Places what the stage draws for the current scroll position. Also the
   // scroll container's onScroll handler.
-  const layoutRef = useRef<{ scale: number; padX: number; padY: number } | null>(null);
+  // What the last layout pass used: the zoom and the padding before the
+  // canvas (left and top), in screen pixels.
+  const layoutRef = useRef<{ scale: number; padX: number; padY: number } | null>(
+    null,
+  );
   const scrollRef = useRef({ left: 0, top: 0 });
   const positionStage = () => {
     const el = scrollContainerRef.current;
@@ -111,7 +146,8 @@ export function useCanvasViewport({
 
   // LAYOUT PASS, after every render and before paint: centre the canvas when
   // asked (or just loaded), otherwise keep the anchor point still across a
-  // zoom, then place the stage. It waits until the measured view size has
+  // zoom or a change of padding (the area growing to fit a sprite, or the
+  // view resizing), then place the stage. It waits until the measured view size has
   // caught up, since the padding and scroll range depend on it.
   const wasLoading = useRef(isLoading);
   useLayoutEffect(() => {
@@ -128,11 +164,26 @@ export function useCanvasViewport({
     }
     const prev = layoutRef.current;
     if (pendingCentre.current) {
-      el.scrollLeft = centredScroll(canvasWidth, scale, padX, viewSize.width);
-      el.scrollTop = centredScroll(canvasHeight, scale, padY, viewSize.height);
+      el.scrollLeft = centredScroll(
+        canvasWidth,
+        scale,
+        padX.before,
+        viewSize.width,
+      );
+      el.scrollTop = centredScroll(
+        canvasHeight,
+        scale,
+        padY.before,
+        viewSize.height,
+      );
       pendingCentre.current = false;
       pendingAnchor.current = null;
-    } else if (prev && prev.scale !== scale) {
+    } else if (
+      prev &&
+      (prev.scale !== scale ||
+        prev.padX !== padX.before ||
+        prev.padY !== padY.before)
+    ) {
       const anchor = pendingAnchor.current ?? {
         x: viewSize.width / 2,
         y: viewSize.height / 2,
@@ -144,7 +195,7 @@ export function useCanvasViewport({
         anchor: anchor.x,
         padBefore: prev.padX,
         scaleBefore: prev.scale,
-        padAfter: padX,
+        padAfter: padX.before,
         scaleAfter: scale,
       });
       el.scrollTop = scrollAfterZoom({
@@ -152,12 +203,12 @@ export function useCanvasViewport({
         anchor: anchor.y,
         padBefore: prev.padY,
         scaleBefore: prev.scale,
-        padAfter: padY,
+        padAfter: padY.before,
         scaleAfter: scale,
       });
       pendingAnchor.current = null;
     }
-    layoutRef.current = { scale, padX, padY };
+    layoutRef.current = { scale, padX: padX.before, padY: padY.before };
     positionStage();
   });
 

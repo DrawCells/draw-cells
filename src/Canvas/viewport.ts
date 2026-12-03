@@ -56,26 +56,76 @@ export function wheelZoom(scale: number, deltaY: number, deltaMode = 0): number 
   return clampScale(scale * Math.exp(-capped * 0.005));
 }
 
-// Padding before the canvas on one axis, in screen pixels: the zoomed margin,
-// or more when that is needed to centre the canvas in the visible area.
+// Room kept past the furthest sprite outside the margin, in canvas units.
+export const SPRITE_ROOM = 100;
+
+export interface Bounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+type Box = {
+  position: { x: number; y: number };
+  width: number;
+  height: number;
+  rotation: number;
+};
+
+// The box around every sprite, in canvas units, or null when there are none.
+// Sprites are placed by their centre and rotate about it.
+export function spriteBounds(sprites: Iterable<Box>): Bounds | null {
+  let bounds: Bounds | null = null;
+  for (const s of sprites) {
+    const a = ((s.rotation || 0) * Math.PI) / 180;
+    const cos = Math.abs(Math.cos(a));
+    const sin = Math.abs(Math.sin(a));
+    const hw = (s.width * cos + s.height * sin) / 2;
+    const hh = (s.width * sin + s.height * cos) / 2;
+    const { x, y } = s.position;
+    if (![x, y, hw, hh].every(Number.isFinite)) continue;
+    bounds = bounds
+      ? {
+          minX: Math.min(bounds.minX, x - hw),
+          minY: Math.min(bounds.minY, y - hh),
+          maxX: Math.max(bounds.maxX, x + hw),
+          maxY: Math.max(bounds.maxY, y + hh),
+        }
+      : { minX: x - hw, minY: y - hh, maxX: x + hw, maxY: y + hh };
+  }
+  return bounds;
+}
+
+// Padding before and after the canvas on one axis, in screen pixels: the
+// zoomed margin, grown on either side to reach sprites past it (`min` and
+// `max`, in canvas units), and more when needed to centre the canvas in the
+// visible area.
 export function canvasPadding(
   canvasLength: number,
   scale: number,
   viewLength: number,
-): number {
-  return Math.max(
-    canvasMargin(canvasLength) * scale,
-    (viewLength - canvasLength * scale) / 2,
-  );
+  content?: { min: number; max: number },
+): { before: number; after: number } {
+  const margin = canvasMargin(canvasLength);
+  const before = content ? Math.max(margin, SPRITE_ROOM - content.min) : margin;
+  const after = content
+    ? Math.max(margin, content.max - canvasLength + SPRITE_ROOM)
+    : margin;
+  const centring = (viewLength - canvasLength * scale) / 2;
+  return {
+    before: Math.max(before * scale, centring),
+    after: Math.max(after * scale, centring),
+  };
 }
 
 // Size of the scrollable area on one axis.
 export function scrollLength(
   canvasLength: number,
   scale: number,
-  padding: number,
+  padding: { before: number; after: number },
 ): number {
-  return canvasLength * scale + 2 * padding;
+  return padding.before + canvasLength * scale + padding.after;
 }
 
 // The scroll position that puts the canvas's centre in the middle of the view.

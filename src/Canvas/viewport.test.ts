@@ -7,6 +7,9 @@ import {
   MAX_SCALE,
   MIN_SCALE,
   scrollAfterZoom,
+  scrollLength,
+  spriteBounds,
+  SPRITE_ROOM,
   wheelZoom,
   zoomStep,
 } from "./viewport";
@@ -42,26 +45,63 @@ test("wheel zoom is proportional and stays within limits", () => {
 
 test("the margin is half the canvas plus 200, in canvas units", () => {
   // 800 wide: 600 canvas units of margin, so 600 px at 100%, 1200 px at 200%.
-  assert.equal(canvasPadding(800, 1, 1000), 600);
-  assert.equal(canvasPadding(800, 2, 1000), 1200);
-  assert.equal(canvasPadding(800, 0.5, 1000), 300);
+  assert.deepEqual(canvasPadding(800, 1, 1000), { before: 600, after: 600 });
+  assert.deepEqual(canvasPadding(800, 2, 1000), { before: 1200, after: 1200 });
+  assert.deepEqual(canvasPadding(800, 0.5, 1000), { before: 300, after: 300 });
+  assert.equal(scrollLength(800, 2, { before: 1200, after: 1200 }), 4000);
 });
 
 test("a zoomed-out canvas gets more padding to stay centred", () => {
   // At 25% the canvas is 200 px and its margin 150 px; centring needs 400.
-  assert.equal(canvasPadding(800, 0.25, 1000), 400);
+  assert.deepEqual(canvasPadding(800, 0.25, 1000), { before: 400, after: 400 });
+});
+
+test("sprites inside the margin leave the padding alone", () => {
+  // Within 0..800 plus the 600-unit margin.
+  const content = { min: -500, max: 1300 };
+  assert.deepEqual(canvasPadding(800, 1, 1000, content), {
+    before: 600,
+    after: 600,
+  });
+});
+
+test("the padding grows to reach a sprite past the margin, on its side", () => {
+  // A sprite reaching 1000 units left of the canvas, at 200%.
+  const left = canvasPadding(800, 2, 1000, { min: -1000, max: 400 });
+  assert.deepEqual(left, { before: (1000 + SPRITE_ROOM) * 2, after: 1200 });
+  // One reaching 900 units past the right edge (x = 1700).
+  const right = canvasPadding(800, 1, 1000, { min: 0, max: 1700 });
+  assert.deepEqual(right, { before: 600, after: 900 + SPRITE_ROOM });
+});
+
+test("sprite bounds cover rotated boxes, placed by their centre", () => {
+  assert.equal(spriteBounds([]), null);
+  const square = { position: { x: 0, y: 0 }, width: 100, height: 100 };
+  assert.deepEqual(
+    spriteBounds([
+      { ...square, rotation: 0 },
+      { ...square, position: { x: 500, y: -50 }, rotation: 0 },
+    ]),
+    { minX: -50, minY: -100, maxX: 550, maxY: 50 },
+  );
+  // Turned 90°, a 200 × 100 box is 100 wide and 200 tall.
+  const turned = spriteBounds([
+    { position: { x: 0, y: 0 }, width: 200, height: 100, rotation: 90 },
+  ])!;
+  assert.ok(Math.abs(turned.maxX - 50) < 1e-9);
+  assert.ok(Math.abs(turned.maxY - 100) < 1e-9);
 });
 
 test("centring puts the canvas's middle in the middle of the view", () => {
-  const pad = canvasPadding(800, 2, 1000);
+  const pad = canvasPadding(800, 2, 1000).before;
   const scroll = centredScroll(800, 2, pad, 1000);
   // The canvas centre (x = 400) lands at the view centre (500).
   assert.equal(pad + 400 * 2 - scroll, 500);
 });
 
 test("zooming keeps the point under the anchor in place", () => {
-  const before = { scale: 1, pad: canvasPadding(800, 1, 1000) };
-  const after = { scale: 2, pad: canvasPadding(800, 2, 1000) };
+  const before = { scale: 1, pad: canvasPadding(800, 1, 1000).before };
+  const after = { scale: 2, pad: canvasPadding(800, 2, 1000).before };
   const scroll = 150;
   const anchor = 320;
   const point = (scroll + anchor - before.pad) / before.scale;
@@ -74,4 +114,17 @@ test("zooming keeps the point under the anchor in place", () => {
     scaleAfter: after.scale,
   });
   assert.equal(after.pad + point * after.scale - next, anchor);
+});
+
+test("padding growing on the left keeps the view still", () => {
+  // Same zoom, 300 px more padding before the canvas: scroll 300 px further.
+  const next = scrollAfterZoom({
+    scroll: 150,
+    anchor: 500,
+    padBefore: 600,
+    scaleBefore: 1,
+    padAfter: 900,
+    scaleAfter: 1,
+  });
+  assert.equal(next, 450);
 });
