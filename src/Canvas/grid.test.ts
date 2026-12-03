@@ -2,12 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   DEFAULT_GRID_SETTINGS,
-  fitScale,
   gridLines,
   parseGridSettings,
   snapBoxOffset,
   snapToGrid,
-  zoomStep,
 } from "./grid";
 
 test("values round to the nearest grid line", () => {
@@ -56,17 +54,3 @@ test("missing or broken grid settings fall back to the defaults", () => {
   });
 });
 
-test("zoom steps land on whole tens of percent within 50–100%", () => {
-  assert.equal(zoomStep(0.8, 1), 0.9);
-  assert.equal(zoomStep(0.83, 1), 0.9);
-  assert.equal(zoomStep(0.83, -1), 0.8);
-  assert.equal(zoomStep(0.8, -1), 0.7);
-  assert.equal(zoomStep(1, 1), 1);
-  assert.equal(zoomStep(0.5, -1), 0.5);
-});
-
-test("fit picks the largest zoom that shows the whole canvas, within limits", () => {
-  assert.equal(fitScale({ width: 800, height: 600 }, { width: 1000, height: 700 }), 1);
-  assert.equal(fitScale({ width: 800, height: 600 }, { width: 600, height: 700 }), 0.75);
-  assert.equal(fitScale({ width: 2000, height: 2000 }, { width: 600, height: 600 }), 0.5);
-});

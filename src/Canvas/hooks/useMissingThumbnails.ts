@@ -1,8 +1,8 @@
 import { RefObject, useCallback, useEffect, useRef } from "react";
 import { useDispatch } from "react-redux";
-import { setFramePreview } from "../Frames/actions";
-import { Frame } from "../Frames/reducers/frames";
-import { CanvasSize, renderFrameThumbnail } from "../helpers";
+import { setFramePreview } from "../../Frames/actions";
+import { Frame } from "../../Frames/reducers/frames";
+import { CanvasSize, renderFrameThumbnail } from "../../helpers";
 
 type FrameId = string | number;
 

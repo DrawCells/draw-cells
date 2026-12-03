@@ -1,12 +1,12 @@
 import { RefObject, useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-import { Frame } from "../Frames/reducers/frames";
-import { CanvasSize, renderPresentationPreview } from "../helpers";
+import { Frame } from "../../Frames/reducers/frames";
+import { CanvasSize, renderPresentationPreview } from "../../helpers";
 import {
   classifySave,
   retryDelay,
   SaveState,
   SIGNED_OUT_RETRY_MS,
-} from "./autosave";
+} from "../autosave";
 
 // Saves the presentation's frames two seconds after the last change, and makes
 // sure a failed save is noticed and retried rather than lost:

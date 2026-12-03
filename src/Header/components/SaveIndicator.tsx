@@ -2,7 +2,7 @@ import CloudOff from "@mui/icons-material/CloudOff";
 import ErrorOutline from "@mui/icons-material/ErrorOutline";
 import { Box, Button, CircularProgress, Tooltip, Typography } from "@mui/material";
 import React from "react";
-import { useSaveState } from "../../Canvas/useAutosave";
+import { useSaveState } from "../../Canvas/hooks/useAutosave";
 
 // Autosave status, next to the presentation title. Quiet while saves go
 // through; says so plainly when they don't, because the canvas keeps working

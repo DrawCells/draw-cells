@@ -1,0 +1,112 @@
+import { useEffect, useRef } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import {
+  addCurrentSprite,
+  setCurrentSprite,
+  SpritePatch,
+  updateSprites,
+} from "../../Frames/actions";
+import { Sprite } from "../../Frames/reducers/frames";
+import State from "../../stateInterface";
+
+// Selecting, moving and resizing sprites on the canvas.
+//
+// `shapeRefs` holds each sprite's Konva node by id (filled while rendering),
+// and the transformer in `trRef` is attached to the selected ones. It is
+// reattached when the stage first mounts (`stageReady`), since it can't exist
+// before then.
+export function useSpriteEditing({ stageReady }: { stageReady: boolean }) {
+  const dispatch = useDispatch();
+  const sprites = useSelector((state: State) => state.frames.currentFrame.sprites);
+  const selectedSprites = useSelector((state: State) => state.frames.currentSprites);
+
+  const trRef = useRef<any>(null);
+  const shapeRefs = useRef<Record<string, any>>({});
+
+  useEffect(() => {
+    if (selectedSprites.length > 0 && trRef.current) {
+      // we need to attach transformer manually
+      trRef.current.nodes(
+        selectedSprites.map((s) => shapeRefs.current[s.id].current),
+      );
+      trRef.current.getLayer().batchDraw();
+    }
+  }, [selectedSprites, stageReady]);
+
+  // Cmd/Shift/Ctrl-click adds to the selection; a plain click on a grouped
+  // sprite selects its whole group.
+  const selectSprite = (e: any, id: number | string) => {
+    if (e.evt.metaKey || e.evt.shiftKey || e.evt.ctrlKey) {
+      dispatch(addCurrentSprite(id));
+    } else {
+      const sprite = sprites?.find((s: Sprite) => s.id.toString() === id.toString());
+      if (sprite?.groupId) {
+        const group = sprites?.filter((s: Sprite) => s.groupId === sprite.groupId) || [];
+        dispatch(setCurrentSprite(group[0].id));
+        for (let i = 1; i < group.length; i++) dispatch(addCurrentSprite(group[i].id));
+      } else {
+        dispatch(setCurrentSprite(id));
+      }
+    }
+  };
+
+  // Every transformed node is collected into one dispatch so resizing a
+  // multi-selection is a single frame recompute and a single undo entry.
+  const onTransformEnd = (e: any) => {
+    const transformerNode = e.currentTarget;
+    const patches: SpritePatch[] = [];
+
+    for (let n of transformerNode.nodes()) {
+      const scaleX = n.scaleX();
+      const scaleY = n.scaleY();
+      n.scaleX(1);
+      n.scaleY(1);
+
+      const common = {
+        positionX: n.x(),
+        positionY: n.y(),
+        rotation: n.rotation(),
+      };
+
+      patches.push({
+        id: n.attrs.spriteId,
+        fields:
+          n.attrs.spriteKind === "text"
+            ? {
+                ...common,
+                width: Math.max(20, n.width() * scaleX),
+                height: Math.max(5, n.height() * scaleY),
+                fontSize: Math.max(4, n.fontSize() * scaleY),
+              }
+            : {
+                ...common,
+                width: Math.max(5, n.width() * scaleX),
+                height: Math.max(5, n.height() * scaleY),
+              },
+      });
+    }
+
+    if (patches.length > 0) dispatch(updateSprites(patches));
+  };
+
+  // Dragging one sprite of a multi-selection moves the whole selection by the
+  // same delta — as one dispatch, so undo puts them all back together.
+  const onDragEnd = (e: any, originalPos: { x: number; y: number }) => {
+    const node = e.target;
+    const dx = node.x() - originalPos.x;
+    const dy = node.y() - originalPos.y;
+    dispatch(
+      updateSprites(
+        selectedSprites.map((sel) => ({
+          id: sel.id,
+          fields: {
+            positionX: sel.position.x + dx,
+            positionY: sel.position.y + dy,
+          },
+        })),
+      ),
+    );
+  };
+
+  return { trRef, shapeRefs, selectSprite, onTransformEnd, onDragEnd };
+}
