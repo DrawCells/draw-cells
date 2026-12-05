@@ -9,6 +9,7 @@ import { FeatureFlagsProvider } from "../src/FeatureFlags/FeatureFlagsProvider";
 import HomeHeader from "../src/Header/components/HomeHeader";
 import Home from "../src/Home/components/Home";
 import HomeActions from "../src/Home/components/HomeActions";
+import HomeGreeting from "../src/Home/components/HomeGreeting";
 import PresentationsSkeleton from "../src/Home/components/PresentationsSkeleton";
 import { PAGE_MAX_WIDTH } from "../src/ui/tokens";
 
@@ -31,23 +32,26 @@ export default function HomePage() {
           mx: "auto",
           px: 3,
           pt: 4,
-          pb: 6,
+          pb: 8,
           boxSizing: "border-box",
         }}
       >
         <Box
           sx={{
             display: "flex",
-            alignItems: "center",
+            alignItems: "flex-end",
             justifyContent: "space-between",
             flexWrap: "wrap",
             gap: 2,
-            mb: 3,
+            mb: 4,
           }}
         >
-          <Typography variant="h4" component="h1">
-            My presentations
-          </Typography>
+          <div>
+            <HomeGreeting />
+            <Typography variant="h4" component="h1" sx={{ mt: 0.5 }}>
+              My presentations
+            </Typography>
+          </div>
           <HomeActions />
         </Box>
         <Suspense fallback={<PresentationsSkeleton />}>
@@ -70,7 +74,7 @@ async function UserPresentations() {
   const supabase = await createSupabaseServerClient();
   const { data } = await supabase
     .from("presentations")
-    .select("id, title, preview_key, preview_image")
+    .select("id, title, preview_key, preview_image, updated_at")
     .order("created_at", { ascending: false });
 
   // Previews live in S3 (preview_key); signing is local, no request per
@@ -85,7 +89,7 @@ async function UserPresentations() {
           console.error("Failed to sign preview URL", p.preview_key, error);
         }
       }
-      return [p.id, { title: p.title, previewImage }] as const;
+      return [p.id, { title: p.title, previewImage, updatedAt: p.updated_at }] as const;
     }),
   );
 
