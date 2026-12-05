@@ -61,15 +61,23 @@ export default function PresentationsList({
     dispatch(setPresentationCount(count));
   }, [dispatch, count]);
 
-  // Deleting is permanent, so it asks first (from the card's ⋯ menu).
+  // Deleting is permanent, so it asks first (from the card's ⋯ menu). The
+  // presentation it asks about outlives `isDeleteOpen` until the dialog has
+  // faded out (onExited), so the closing dialog still shows its name.
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const askToDelete = (id: string, title: string) => {
+    setPendingDelete({ id, title });
+    setDeleteError(null);
+    setIsDeleteOpen(true);
+  };
+
   const closeDeleteDialog = () => {
     if (isDeleting) return;
-    setPendingDelete(null);
-    setDeleteError(null);
+    setIsDeleteOpen(false);
   };
 
   const confirmDelete = async () => {
@@ -86,7 +94,7 @@ export default function PresentationsList({
       return;
     }
     setPresentations(({ [presId]: _, ...rest }) => rest);
-    setPendingDelete(null);
+    setIsDeleteOpen(false);
   };
 
   return (
@@ -101,15 +109,23 @@ export default function PresentationsList({
               previewImage={val.previewImage}
               editedAt={val.updatedAt}
               now={now}
-              onDelete={() => setPendingDelete({ id, title: val.title })}
+              onDelete={() => askToDelete(id, val.title)}
             />
           ))}
         </Box>
       )}
       {count === 0 && <EmptyPresentations />}
       <Dialog
-        open={Boolean(pendingDelete)}
+        open={isDeleteOpen}
         onClose={closeDeleteDialog}
+        slotProps={{
+          transition: {
+            onExited: () => {
+              setPendingDelete(null);
+              setDeleteError(null);
+            },
+          },
+        }}
         maxWidth="xs"
         fullWidth
         aria-labelledby="delete-presentation-title"
