@@ -60,11 +60,12 @@ export const shadow = {
   "shadow-toast": "0 12px 28px rgba(23,34,29,0.30)",
 } as const;
 
-// Nunito everywhere, interface and display: next/font sets --font-nunito on
-// <html>. (The design system names Inter and Space Grotesk; we keep Nunito.)
+// Inter for interface text, Nunito for page titles and headings (the designs
+// use Nunito where the design system names Space Grotesk). next/font sets
+// --font-inter and --font-nunito on <html>.
 export const font = {
-  "font-sans": 'var(--font-nunito), system-ui, -apple-system, "Segoe UI", sans-serif',
-  "font-display": 'var(--font-nunito), system-ui, -apple-system, "Segoe UI", sans-serif',
+  "font-sans": 'var(--font-inter), Inter, system-ui, -apple-system, "Segoe UI", sans-serif',
+  "font-display": 'var(--font-nunito), Nunito, var(--font-inter), system-ui, sans-serif',
   "font-mono": 'ui-monospace, "SF Mono", Menlo, monospace',
 } as const;
 

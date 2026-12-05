@@ -9,7 +9,8 @@ test("tokensCss declares every token as a custom property", () => {
   assert.match(css, /\n  --space-4: 16px;\n/);
   assert.match(css, /\n  --radius-full: 999px;\n/);
   assert.match(css, /\n  --shadow-toast: 0 12px 28px rgba\(23,34,29,0.30\);\n/);
-  assert.match(css, /\n  --font-sans: var\(--font-nunito\), /);
+  assert.match(css, /\n  --font-sans: var\(--font-inter\), /);
+  assert.match(css, /\n  --font-display: var\(--font-nunito\), /);
   for (const name of Object.keys(color)) {
     assert.ok(css.includes(`--${name}: `), `missing --${name}`);
   }
