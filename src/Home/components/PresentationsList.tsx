@@ -18,6 +18,7 @@ import {
   createNewPresentation,
   deletePresentation as deletePresentationAction,
 } from "../../Header/actions";
+import { useRefreshWhenRestored } from "../useRefreshWhenRestored";
 
 interface User {
   uid: string;
@@ -36,6 +37,18 @@ export default function PresentationsList({
 }: PresentationsListProps) {
   const [presentations, setPresentations] =
     useState<Record<string, { title: string; previewImage?: string }>>(initialPresentations);
+  // Follow the server's list whenever it sends a new one. With
+  // cacheComponents this page is kept alive between visits (React state
+  // intact), so returning from the editor brings fresh props into the old
+  // state: without this, new, renamed or re-previewed presentations would
+  // only appear after a reload. Local deletions stand until then. Browser
+  // Back sends no new list on its own; useRefreshWhenRestored asks for one.
+  const [prevInitial, setPrevInitial] = useState(initialPresentations);
+  if (initialPresentations !== prevInitial) {
+    setPrevInitial(initialPresentations);
+    setPresentations(initialPresentations);
+  }
+  useRefreshWhenRestored();
   const router = useRouter();
 
   const handleNewPresentation = async () => {

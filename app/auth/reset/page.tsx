@@ -10,7 +10,7 @@ import {
   Typography,
 } from "@mui/material";
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import { reloadInto } from "../../../src/Auth/navigation";
 import { createSupabaseBrowserClient } from "../../../lib/supabaseBrowser";
 
 export default function ResetPasswordPage() {
@@ -19,7 +19,6 @@ export default function ResetPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
-  const router = useRouter();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,7 +50,9 @@ export default function ResetPasswordPage() {
     }
 
     setDone(true);
-    setTimeout(() => router.push("/"), 1500);
+    // A full load: the recovery session may belong to someone other than
+    // whoever last used this tab (reloadInto).
+    setTimeout(() => reloadInto("/"), 1500);
   };
 
   return (

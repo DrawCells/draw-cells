@@ -4,25 +4,25 @@ import AccountCircle from "@mui/icons-material/AccountCircle";
 import ArrowDropDown from "@mui/icons-material/ArrowDropDown";
 import { AppBar, Button, Menu, MenuItem, Stack, Toolbar } from "@mui/material";
 import React, { useState, useTransition } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import State from "../../stateInterface";
-import { setUser } from "../../Home/reducers";
 import { createNewPresentation } from "../actions";
 import { logoutAction } from "../../../app/login/actions";
 import { useRouter } from "next/navigation";
 import FeedbackButton from "../../Feedback/components/FeedbackButton";
+import { reloadInto } from "../../Auth/navigation";
 
 const HomeHeader = () => {
-  const dispatch = useDispatch();
   const user = useSelector((state: State) => state.home.user);
   const [anchorEl, setAnchorEl] = useState(null);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
 
+  // A full load to /login drops this user's pages and store from the tab, so
+  // the next account to sign in starts clean (reloadInto).
   const handleLogOut = async () => {
     await logoutAction();
-    dispatch(setUser(null));
-    router.refresh();
+    reloadInto("/login");
   };
 
   const handleClose = () => {
