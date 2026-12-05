@@ -6,6 +6,7 @@ import React from "react";
 import App from "../src/App";
 import { ThemeProvider } from "@mui/material/styles";
 import theme from "../src/theme";
+import { tokensCss } from "../src/ui/tokens";
 import { Nunito } from "next/font/google";
 
 const nunito = Nunito({
@@ -27,6 +28,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={nunito.variable}>
+      <head>
+        {/* Design tokens as CSS custom properties: var(--brand), var(--space-4)… */}
+        <style dangerouslySetInnerHTML={{ __html: tokensCss() }} />
+      </head>
       <body>
         <AppRouterCacheProvider>
           <ThemeProvider theme={theme}>
