@@ -1,30 +1,60 @@
-import { Container, Typography } from "@mui/material";
+import { Box, Typography } from "@mui/material";
 import { redirect } from "next/navigation";
 import React, { Suspense } from "react";
 import { getSessionUser, isAdminEmail } from "../lib/auth";
 import { signPreviewUrl } from "../lib/presentationPreviews";
+import { getRequestFeatureFlags } from "../lib/featureFlags";
 import { createSupabaseServerClient } from "../lib/supabaseServer";
+import { FeatureFlagsProvider } from "../src/FeatureFlags/FeatureFlagsProvider";
 import HomeHeader from "../src/Header/components/HomeHeader";
 import Home from "../src/Home/components/Home";
+import HomeActions from "../src/Home/components/HomeActions";
 import PresentationsSkeleton from "../src/Home/components/PresentationsSkeleton";
+import { PAGE_MAX_WIDTH } from "../src/ui/tokens";
 
 // Everything outside the <Suspense> is prerendered at build time into a static
 // shell that the CDN serves right away, even while the function cold-starts.
 // The user's presentations need the session cookie, so they render per request
-// and stream into the same response, replacing the skeleton.
+// and stream into the same response, replacing the skeleton. Feature flags
+// stream in the same way: started here, not awaited, read behind their own
+// <Suspense> (HomeActions' "Create with AI").
 export default function HomePage() {
+  const flags = getRequestFeatureFlags();
+
   return (
-    <>
+    <FeatureFlagsProvider flags={flags}>
       <HomeHeader />
-      <Container maxWidth={false} sx={{ mt: 3 }}>
-        <Typography variant="h5" sx={{ mb: 2 }}>
-          My Presentations
-        </Typography>
+      <Box
+        component="main"
+        sx={{
+          maxWidth: PAGE_MAX_WIDTH,
+          mx: "auto",
+          px: 3,
+          pt: 4,
+          pb: 6,
+          boxSizing: "border-box",
+        }}
+      >
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 2,
+            mb: 3,
+          }}
+        >
+          <Typography variant="h4" component="h1">
+            My presentations
+          </Typography>
+          <HomeActions />
+        </Box>
         <Suspense fallback={<PresentationsSkeleton />}>
           <UserPresentations />
         </Suspense>
-      </Container>
-    </>
+      </Box>
+    </FeatureFlagsProvider>
   );
 }
 

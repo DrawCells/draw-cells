@@ -12,12 +12,12 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import React, { startTransition, useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useDispatch } from "react-redux";
 import { useRouter } from "next/navigation";
-import {
-  createNewPresentation,
-  deletePresentation as deletePresentationAction,
-} from "../../Header/actions";
+import { deletePresentation as deletePresentationAction } from "../../Header/actions";
+import { setPresentationCount } from "../reducers";
+import EmptyPresentations from "./EmptyPresentations";
 
 interface User {
   uid: string;
@@ -37,17 +37,13 @@ export default function PresentationsList({
   const [presentations, setPresentations] =
     useState<Record<string, { title: string; previewImage?: string }>>(initialPresentations);
   const router = useRouter();
+  const dispatch = useDispatch();
+  const count = Object.keys(presentations).length;
 
-  const handleNewPresentation = async () => {
-    startTransition(async () => {
-      const res = await createNewPresentation();
-      if (res) {
-        router.push(`/presentations/${res.key}`);
-      } else {
-        console.error("Failed to create new presentation");
-      }
-    });
-  };
+  // The heading's create buttons give way to the empty state at 0.
+  useEffect(() => {
+    dispatch(setPresentationCount(count));
+  }, [dispatch, count]);
 
   const handleDelete = async (presId: string) => {
     const res = await deletePresentationAction(presId);
@@ -105,24 +101,7 @@ export default function PresentationsList({
           ))}
         </Grid>
       )}
-      {Object.entries(presentations).length <= 0 && (
-        <Grid container spacing={1} alignItems="center" direction="column">
-          <Grid>
-            <Typography variant="subtitle1">
-              <i>You haven't created any presentation yet.</i>
-            </Typography>
-          </Grid>
-          <Grid>
-            <Button
-              color="primary"
-              variant="contained"
-              onClick={handleNewPresentation}
-            >
-              Create new presentation
-            </Button>
-          </Grid>
-        </Grid>
-      )}
+      {count === 0 && <EmptyPresentations />}
     </>
   );
 }

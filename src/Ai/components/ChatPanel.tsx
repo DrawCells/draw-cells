@@ -13,6 +13,9 @@ import {
 } from "@mui/material";
 import { useParams } from "next/navigation";
 import React, { useEffect, useRef, useState } from "react";
+import { useSelector } from "react-redux";
+import State from "../../stateInterface";
+import { takePendingPrompt } from "../pendingPrompt";
 import { ChatPhase, PlanView, TranscriptEntry, useAiChat } from "../useAiChat";
 
 // The Assistant tab of the right sidebar. It fills whatever holds it. The
@@ -227,6 +230,18 @@ function Chat({ presentationId }: { presentationId: string }) {
     reset,
   } = useAiChat(presentationId);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const loadedPresentationId = useSelector(
+    (state: State) => state.canvas.loadedPresentationId,
+  );
+
+  // A prompt typed on the home page ("Generate") is sent as the first message,
+  // once the chat is restored and the presentation's own frames are in the
+  // store (before that the planner could read another presentation's).
+  useEffect(() => {
+    if (!isReady || isBusy || loadedPresentationId !== presentationId) return;
+    const prompt = takePendingPrompt(presentationId);
+    if (prompt) void send(prompt);
+  }, [isReady, isBusy, loadedPresentationId, presentationId, send]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });

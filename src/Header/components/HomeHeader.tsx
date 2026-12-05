@@ -1,22 +1,22 @@
 "use client";
 
-import AccountCircle from "@mui/icons-material/AccountCircle";
-import ArrowDropDown from "@mui/icons-material/ArrowDropDown";
-import { AppBar, Button, Menu, MenuItem, Stack, Toolbar } from "@mui/material";
-import React, { useState, useTransition } from "react";
+import { AppBar, Box, Button, Menu, MenuItem, Toolbar } from "@mui/material";
+import React, { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import State from "../../stateInterface";
 import { setUser } from "../../Home/reducers";
-import { createNewPresentation } from "../actions";
 import { logoutAction } from "../../../app/login/actions";
 import { useRouter } from "next/navigation";
 import FeedbackButton from "../../Feedback/components/FeedbackButton";
+import Icon from "../../ui/Icon";
+import { color, PAGE_MAX_WIDTH } from "../../ui/tokens";
 
+// The brand-green bar on full pages (the home page). Creating a presentation
+// lives in the page heading (HomeActions), not here.
 const HomeHeader = () => {
   const dispatch = useDispatch();
   const user = useSelector((state: State) => state.home.user);
-  const [anchorEl, setAnchorEl] = useState(null);
-  const [isPending, startTransition] = useTransition();
+  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const router = useRouter();
 
   const handleLogOut = async () => {
@@ -29,73 +29,85 @@ const HomeHeader = () => {
     setAnchorEl(null);
   };
 
-  const handleNewPresentation = () => {
-    startTransition(async () => {
-      const res = await createNewPresentation();
-      if (res) {
-        router.push(`/presentations/${res.key}`);
-      } else {
-        console.error("Failed to create new presentation");
-      }
-    });
-  };
+  const name = user?.displayName || user?.email || "";
 
   return (
-    <AppBar
-      position="static"
-      style={{ zIndex: 25, backgroundColor: "rgb(21, 62, 49)" }}
-    >
-      <Toolbar sx={{ pl: 7, pr: 7 }}>
-        <Stack direction="row" style={{ flexGrow: 1 }} alignItems="center">
+    <AppBar position="static" style={{ zIndex: 25 }}>
+      <Toolbar
+        disableGutters
+        sx={{
+          minHeight: { xs: 56 },
+          width: "100%",
+          maxWidth: PAGE_MAX_WIDTH,
+          mx: "auto",
+          px: 3,
+          boxSizing: "border-box",
+          gap: 1,
+        }}
+      >
+        <Box sx={{ flexGrow: 1, display: "flex", alignItems: "center" }}>
           <img
             src="/assets/logo/scillustrate-logo-white-no-padding.png"
             alt="Scillustrate"
-            style={{
-              height: 32,
-              marginBottom: 9,
-              marginRight: 24,
-            }}
+            style={{ height: 28, marginBottom: 6, display: "block" }}
           />
-          {user && (
-            <Button
-              variant="contained"
-              color="secondary"
-              onClick={handleNewPresentation}
-              style={{ fontWeight: "bolder" }}
-            >
-              New Presentation
-            </Button>
-          )}
-        </Stack>
+        </Box>
         {/* undefined means the session hasn't streamed in yet: show neither. */}
         {user === null && (
-          <Button color="inherit" onClick={() => router.push("/login")}>
+          <Button
+            size="small"
+            onClick={() => router.push("/login")}
+            sx={onBrandOutlineSx}
+          >
             Log in
           </Button>
         )}
         {user && (
           <>
-            <FeedbackButton />
+            <Box sx={{ color: color["on-brand-muted"], display: "flex" }}>
+              <FeedbackButton />
+            </Box>
             <Button
-              onClick={(e: any) => setAnchorEl(e.currentTarget)}
-              sx={{ color: "white" }}
-              startIcon={<AccountCircle />}
-              endIcon={<ArrowDropDown />}
+              onClick={(e) => setAnchorEl(e.currentTarget)}
+              aria-haspopup="menu"
+              aria-expanded={Boolean(anchorEl)}
+              endIcon={<Icon name="chevron-down" size={14} />}
+              sx={{
+                color: color.surface,
+                pl: 0.5,
+                pr: 1.5,
+                "& .MuiButton-endIcon": { color: color["on-brand-muted"], ml: 0.5 },
+                "&:hover": { bgcolor: "rgba(255,255,255,0.08)" },
+              }}
             >
+              <Box
+                component="span"
+                aria-hidden="true"
+                sx={{
+                  width: 28,
+                  height: 28,
+                  mr: 1,
+                  borderRadius: "var(--radius-full)",
+                  bgcolor: "var(--mint)",
+                  color: "var(--mint-ink)",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: 13,
+                  fontWeight: 700,
+                }}
+              >
+                {name.charAt(0).toUpperCase()}
+              </Box>
               {user.displayName}
             </Button>
             <Menu
               id="menu-appbar"
               anchorEl={anchorEl}
-              anchorOrigin={{
-                vertical: "top",
-                horizontal: "right",
-              }}
+              anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+              transformOrigin={{ vertical: "top", horizontal: "right" }}
+              slotProps={{ paper: { sx: { mt: 0.5, minWidth: 180 } } }}
               keepMounted
-              transformOrigin={{
-                vertical: "top",
-                horizontal: "right",
-              }}
               open={Boolean(anchorEl)}
               onClose={handleClose}
             >
@@ -117,6 +129,13 @@ const HomeHeader = () => {
       </Toolbar>
     </AppBar>
   );
+};
+
+// Button "on-brand": a quiet outline for secondary actions on the green bar.
+const onBrandOutlineSx = {
+  color: color.surface,
+  border: "1px solid rgba(255,255,255,0.25)",
+  "&:hover": { bgcolor: "rgba(255,255,255,0.08)" },
 };
 
 export default HomeHeader;

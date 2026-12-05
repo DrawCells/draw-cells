@@ -29,6 +29,7 @@ import { useFramePreview } from "../hooks/useFramePreview";
 import { useGridSettingsStorage } from "../hooks/useGridSettingsStorage";
 import { useGridSnapping } from "../hooks/useGridSnapping";
 import { useMissingThumbnails } from "../hooks/useMissingThumbnails";
+import { useOpenAssistantFromUrl } from "../hooks/useOpenAssistantFromUrl";
 import { usePresentationLoader } from "../hooks/usePresentationLoader";
 import { useSidebarDrop } from "../hooks/useSidebarDrop";
 import { useSpriteEditing } from "../hooks/useSpriteEditing";
@@ -39,6 +40,7 @@ import { CustomDragLayer } from "./CustomDragLayer";
 
 export default function AnimationCanvasContainer() {
   const isAiBusy = useSelector((state: State) => state.sidebars.isAiBusy);
+  useOpenAssistantFromUrl();
 
   return (
     <DndProvider backend={HTML5Backend}>
