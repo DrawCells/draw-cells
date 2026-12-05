@@ -2,27 +2,27 @@
 
 import { AppBar, Box, Button, Menu, MenuItem, Toolbar } from "@mui/material";
 import React, { useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import State from "../../stateInterface";
-import { setUser } from "../../Home/reducers";
 import { logoutAction } from "../../../app/login/actions";
 import { useRouter } from "next/navigation";
 import FeedbackButton from "../../Feedback/components/FeedbackButton";
+import { reloadInto } from "../../Auth/navigation";
 import Icon from "../../ui/Icon";
 import { color, PAGE_MAX_WIDTH } from "../../ui/tokens";
 
 // The brand-green bar on full pages (the home page). Creating a presentation
 // lives in the page heading (HomeActions), not here.
 const HomeHeader = () => {
-  const dispatch = useDispatch();
   const user = useSelector((state: State) => state.home.user);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const router = useRouter();
 
+  // A full load to /login drops this user's pages and store from the tab, so
+  // the next account to sign in starts clean (reloadInto).
   const handleLogOut = async () => {
     await logoutAction();
-    dispatch(setUser(null));
-    router.refresh();
+    reloadInto("/login");
   };
 
   const handleClose = () => {
