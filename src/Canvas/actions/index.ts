@@ -4,6 +4,7 @@ export const Actions = {
   SET_GRID_SIZE: 'SET_GRID_SIZE',
   SET_GRID_SNAP: 'SET_GRID_SNAP',
   SET_CANVAS_SCALE_TO: 'SET_CANVAS_SCALE_TO',
+  PRESENTATION_LOADED: 'PRESENTATION_LOADED',
 }
 
 export const setCanvasSize = (width: number, height: number) => ({
@@ -29,4 +30,11 @@ export const setGridSnap = (snap: boolean) => ({
 export const setCanvasScale = (scale: number) => ({
   type: Actions.SET_CANVAS_SCALE_TO,
   payload: {scale},
+})
+
+// The editor's load of this presentation has landed in the store, so its
+// frames are the ones on screen (usePresentationLoader).
+export const presentationLoaded = (presentationId: string) => ({
+  type: Actions.PRESENTATION_LOADED,
+  payload: {presentationId},
 })

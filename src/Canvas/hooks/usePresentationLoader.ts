@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import { loadInitialData } from "../../Frames/actions";
+import { presentationLoaded } from "../actions";
 
 // Loads a presentation into the store whenever the id changes.
 //
@@ -19,6 +20,7 @@ export function usePresentationLoader(presentationId: string) {
       const res = await fetch(`/api/presentations/${presentationId}`);
       const data = await res.json();
       dispatch(loadInitialData(data));
+      dispatch(presentationLoaded(presentationId));
       hasLoadedRef.current = true;
       setIsLoading(false);
     };
