@@ -12,8 +12,9 @@ import {
   Typography,
 } from "@mui/material";
 import React, { useActionState, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { createSupabaseBrowserClient } from "../../lib/supabaseBrowser";
+import { reloadInto } from "../../src/Auth/navigation";
 import { loginAction, resetPasswordAction, signupAction } from "./actions";
 
 function GoogleSignInButton() {
@@ -63,13 +64,13 @@ function LoginForm({ toggleForm }: { toggleForm: (mode: string) => void }) {
   const [email, setEmail] = useState("");
   const [resetLoading, setResetLoading] = useState(false);
   const [resetMsg, setResetMsg] = useState<string | null>(null);
-  const router = useRouter();
 
+  // A full load, so nothing from a previous session carries over (reloadInto).
   useEffect(() => {
     if (state.success) {
-      router.push("/");
+      reloadInto("/");
     }
-  }, [state.success, router]);
+  }, [state.success]);
 
   const handleReset = async () => {
     if (resetLoading) return;
@@ -179,13 +180,13 @@ function RegisterForm({ toggleForm }: { toggleForm: (mode: string) => void }) {
   const [state, formAction, isPending] = useActionState(signupAction, {
     success: false,
   });
-  const router = useRouter();
 
+  // A full load, so nothing from a previous session carries over (reloadInto).
   useEffect(() => {
     if (state.success) {
-      router.push("/");
+      reloadInto("/");
     }
-  }, [state.success, router]);
+  }, [state.success]);
 
   return (
     <form action={formAction}>
