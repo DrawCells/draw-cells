@@ -1,6 +1,6 @@
 "use client";
 
-import FeedbackOutlined from "@mui/icons-material/FeedbackOutlined";
+import Icon from "../../ui/Icon";
 import {
   Alert,
   Box,
@@ -189,7 +189,7 @@ const FeedbackButton = ({ renderTrigger }: FeedbackButtonProps) => {
       ) : (
         <Button
           color="inherit"
-          startIcon={<FeedbackOutlined />}
+          startIcon={<Icon name="feedback" size={18} />}
           onClick={handleOpen}
           sx={{ mr: 1, "&:hover": { bgcolor: "rgba(255,255,255,0.1)" } }}
         >
