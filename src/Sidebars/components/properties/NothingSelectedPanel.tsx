@@ -12,7 +12,7 @@ import { resizePresentationCanvas } from "../../../Header/actions";
 import State from "../../../stateInterface";
 import Icon from "../../../ui/Icon";
 import { cssVar } from "../../../ui/tokens";
-import { Field, Hint, OptionTile, Row, Section } from "../inspector";
+import { Field, Hint, OptionTile, Row, Section } from "./controls";
 
 // With nothing selected the panel edits the current frame and the presentation.
 export default function NothingSelectedPanel() {

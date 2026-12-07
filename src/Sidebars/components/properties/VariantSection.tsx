@@ -7,7 +7,7 @@ import { loadSpriteImage } from "../../../helpers";
 import { variantStorageKey } from "../../../Sprites/catalogue";
 import { useCatalogueMatch, useSignedUrls } from "../../../Sprites/useCatalogueMatch";
 import { cssVar } from "../../../ui/tokens";
-import { OptionTile, Section } from "../inspector";
+import { OptionTile, Section } from "./controls";
 import { Selection } from "./useSelection";
 
 // Three rows of tiles before the rest fold away; some sprites come in dozens.

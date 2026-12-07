@@ -9,7 +9,7 @@ import State from '../../stateInterface';
 import Icon from '../../ui/Icon';
 import { cssVar } from '../../ui/tokens';
 import { openRightPanel, RightPanelTab, setRightPanelTab, toggleProperties } from '../actions';
-import { Segmented } from './inspector';
+import { Segmented } from './properties/controls';
 import NothingSelectedPanel from './properties/NothingSelectedPanel';
 import SelectionPanel from './properties/SelectionPanel';
 import { useSelection } from './properties/useSelection';

@@ -2,8 +2,8 @@
 
 import { Box, ButtonBase, Tooltip } from "@mui/material";
 import React, { ReactNode, useEffect, useState } from "react";
-import Icon from "../../ui/Icon";
-import { cssVar } from "../../ui/tokens";
+import Icon from "../../../ui/Icon";
+import { cssVar } from "../../../ui/tokens";
 
 // The right panel's building blocks, after the editor design: sections with a
 // small uppercase heading, a segmented control, compact bordered fields, and

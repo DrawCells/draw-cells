@@ -18,7 +18,7 @@ import { useCatalogueMatch, useSignedUrls } from "../../../Sprites/useCatalogueM
 import State from "../../../stateInterface";
 import Icon from "../../../ui/Icon";
 import { cssVar } from "../../../ui/tokens";
-import { ColorField, Field, OptionTile, Row, Section, Segmented, SelectField, ToolButton } from "../inspector";
+import { ColorField, Field, OptionTile, Row, Section, Segmented, SelectField, ToolButton } from "./controls";
 import VariantSection from "./VariantSection";
 import { Selection } from "./useSelection";
 
