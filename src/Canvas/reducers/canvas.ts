@@ -11,6 +11,7 @@ const initialState: CanvasState = {
   showGrid: false,
   gridSize: DEFAULT_GRID_SIZE,
   gridSnap: true,
+  loadedPresentationId: null,
 }
 
 interface Action {
@@ -29,6 +30,9 @@ export interface CanvasState {
   gridSize: number
   // Whether objects snap to the grid while it shows.
   gridSnap: boolean
+  // The presentation whose load last landed in the store. Until it equals the
+  // open presentation's id, the frames may still be another one's.
+  loadedPresentationId: string | null
 }
 
 export const canvas = (state: CanvasState = initialState, action: Action): CanvasState => {
@@ -63,6 +67,12 @@ export const canvas = (state: CanvasState = initialState, action: Action): Canva
       return {
         ...state,
         gridSize: payload.size,
+      }
+    }
+    case Actions.PRESENTATION_LOADED: {
+      return {
+        ...state,
+        loadedPresentationId: payload.presentationId,
       }
     }
     // The presentation load carries its canvas size alongside the frames.

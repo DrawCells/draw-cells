@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useDispatch } from "react-redux";
 import PresentationsList from "./PresentationsList";
 import { setUser } from "../reducers";
+import type { HomePresentation } from "../types";
 
 interface User {
   uid: string;
@@ -14,7 +15,7 @@ interface User {
 
 interface HomeProps {
   user: User;
-  presentations: Record<string, { title: string; previewImage?: string }>;
+  presentations: Record<string, HomePresentation>;
 }
 
 export default function Home({ user, presentations }: HomeProps) {
