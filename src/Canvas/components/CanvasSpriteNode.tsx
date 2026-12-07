@@ -45,6 +45,8 @@ export default function CanvasSpriteNode({
     width: s.width,
     height: s.height,
     rotation: s.rotation,
+    // As playback and thumbnails draw it (set in the properties panel or by the AI).
+    opacity: s.opacity ?? 1,
     offsetX: s.width / 2,
     offsetY: s.height / 2,
     draggable: isSelected,

@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "../../../lib/supabaseAdmin";
 import { getSessionUser } from "../../../lib/auth";
+import { baseCandidates, isStorageKey, matchCatalogue } from "../../../src/Sprites/catalogue";
 
 const PAGE_SIZE = 20;
 const SEARCH_LIMIT = 200;
+// Real keys split into two or three candidates; this only bounds the query.
+const MAX_LOOKUP_CANDIDATES = 8;
 
 // Maps a sprites row to the shape the sidebar expects (baseImageUrl camelCase).
 // Image URLs themselves are resolved client-side via /api/storage (S3 presign).
@@ -31,6 +34,24 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const search = searchParams.get("search")?.trim();
+  const image = searchParams.get("image")?.trim();
+
+  // Lookup mode: the catalogue sprite (and variant) a placed image's storage
+  // key came from, or null for an image that isn't from the catalogue.
+  if (image) {
+    if (!isStorageKey(image)) return NextResponse.json({ match: null });
+    // base_image_url is stored without an extension, like the candidates.
+    const candidates = baseCandidates(image).slice(0, MAX_LOOKUP_CANDIDATES);
+    const { data, error } = await supabaseAdmin
+      .from("sprites")
+      .select("id, name, tags, base_image_url, variants")
+      .in("base_image_url", candidates);
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    const match = matchCatalogue(image, (data ?? []).map(mapSprite));
+    return NextResponse.json({ match });
+  }
 
   // Search mode: substring on name/tags, ranked name-first then tags (see the
   // search_sprites SQL function). Returns the full result set (capped).

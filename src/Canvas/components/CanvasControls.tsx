@@ -18,11 +18,7 @@ import {
 import { alpha, useTheme } from "@mui/material/styles";
 import React, { useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import {
-  bottomDrawerHeight,
-  rightDrawerAssistantWidth,
-  rightDrawerWidth,
-} from "../../constants";
+import { bottomDrawerHeight } from "../../constants";
 import State from "../../stateInterface";
 import {
   setCanvasScale,
@@ -55,15 +51,12 @@ export default function CanvasControls({ onFit }: { onFit: () => void }) {
   const gridSnap = useSelector((state: State) => state.canvas.gridSnap);
   const scale = useSelector((state: State) => state.canvas.scale);
 
-  // The right panel and the frames strip open over the canvas rather than
-  // shrinking it, so step out from under whichever is open.
-  const isRightOpen = useSelector((state: State) => state.sidebars.isPropertiesOpen);
-  const rightTab = useSelector((state: State) => state.sidebars.rightPanelTab);
+  // The frames strip opens over the canvas rather than shrinking it, so step
+  // out from under it. (The right panel shrinks the canvas area, which these
+  // controls sit in, so they follow it on their own.)
   const isFramesOpen = useSelector((state: State) => state.sidebars.isFramesOpen);
   const rail = parseInt(theme.spacing(6));
-  const rightOpenWidth =
-    rightTab === "assistant" ? rightDrawerAssistantWidth : rightDrawerWidth;
-  const right = 16 + (isRightOpen ? rightOpenWidth - rail : 0);
+  const right = 16;
   const bottom = 16 + (isFramesOpen ? bottomDrawerHeight - rail : 0);
 
   const gridGroupRef = useRef<HTMLDivElement>(null);

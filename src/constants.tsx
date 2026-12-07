@@ -1,6 +1,6 @@
 import React from "react";
 
-export const rightDrawerWidth = 300;
+export const rightDrawerWidth = 320;
 // The right sidebar widens on its Assistant tab so the chat has room to read.
 export const rightDrawerAssistantWidth = 380;
 export const bottomDrawerHeight = 240;
@@ -17,19 +17,21 @@ export const CANVAS_MAX_SIZE = 2000;
 
 export interface CanvasSizePreset {
   label: string;
+  // For the properties panel's size tiles, which have room for a word or two.
+  short: string;
   width: number;
   height: number;
 }
 
 export const CANVAS_SIZE_PRESETS: CanvasSizePreset[] = [
-  { label: "Default (3:2)", width: 810, height: 540 },
-  { label: "Widescreen (16:9)", width: 960, height: 540 },
-  { label: "Standard (4:3)", width: 720, height: 540 },
-  { label: "Square (1:1)", width: 600, height: 600 },
-  { label: "Portrait (4:5)", width: 540, height: 675 },
-  { label: "Story (9:16)", width: 540, height: 960 },
-  { label: "A4 landscape", width: 842, height: 595 },
-  { label: "A4 portrait", width: 595, height: 842 },
+  { label: "Default (3:2)", short: "3:2", width: 810, height: 540 },
+  { label: "Widescreen (16:9)", short: "16:9", width: 960, height: 540 },
+  { label: "Standard (4:3)", short: "4:3", width: 720, height: 540 },
+  { label: "Square (1:1)", short: "1:1", width: 600, height: 600 },
+  { label: "Portrait (4:5)", short: "4:5", width: 540, height: 675 },
+  { label: "Story (9:16)", short: "9:16", width: 540, height: 960 },
+  { label: "A4 landscape", short: "A4 wide", width: 842, height: 595 },
+  { label: "A4 portrait", short: "A4 tall", width: 595, height: 842 },
 ];
 
 export const SPRITES_BY_CATEGORY_TO_SVG_ELEMENT_MAP = {
