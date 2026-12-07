@@ -1,4 +1,7 @@
-import { Button, Menu, MenuItem } from "@mui/material";
+import { ButtonBase, Menu, MenuItem } from "@mui/material";
+import Icon from "../../ui/Icon";
+import { cssVar } from "../../ui/tokens";
+import { headerButtonSx } from "./headerControls";
 import { useState } from "react";
 import ExportProgressDialog, {
   ExportProgress,
@@ -8,7 +11,6 @@ import State from "../../stateInterface";
 import { Sprite } from "../../Frames/reducers/frames";
 import { sampleFrames, transitionSeconds } from "../../Animation/sample";
 import Konva from "konva";
-import ArrowDropDown from "@mui/icons-material/ArrowDropDown";
 import { jsPDF } from "jspdf";
 import {
   addBackgroundToLayer,
@@ -339,36 +341,37 @@ export default function ExportVideo({
 
   return (
     <>
-      <Button
-        variant="contained"
-        color="primary"
+      <ButtonBase
         onClick={(e) => setAnchorEl(e.currentTarget)}
         disabled={isExporting}
-        endIcon={<ArrowDropDown />}
+        aria-haspopup="menu"
+        aria-expanded={Boolean(anchorEl)}
+        sx={{
+          ...headerButtonSx,
+          bgcolor: cssVar("surface"),
+          color: cssVar("brand"),
+          "&:hover": { bgcolor: cssVar("tint") },
+        }}
       >
-        {isExporting ? "Exporting..." : "Export"}
-      </Button>
+        {isExporting ? "Exporting…" : "Export"}
+        <Icon name="chevron-down" size={14} strokeWidth={2.2} />
+      </ButtonBase>
       <Menu
         id="menu-export"
         anchorEl={anchorEl}
-        anchorOrigin={{
-          vertical: "top",
-          horizontal: "right",
-        }}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+        slotProps={{ paper: { sx: { mt: 0.75, minWidth: 220 } } }}
         keepMounted
-        transformOrigin={{
-          vertical: "top",
-          horizontal: "right",
-        }}
         open={Boolean(anchorEl)}
         onClose={() => setAnchorEl(null)}
       >
         <MenuItem onClick={handleExportVideo} disabled={isExporting}>
-          Export Video
+          Video of the presentation
         </MenuItem>
-        <MenuItem onClick={handleExportFrame}>Export Frame as Image</MenuItem>
+        <MenuItem onClick={handleExportFrame}>This frame as PNG</MenuItem>
         <MenuItem onClick={handleExportFramePdf} disabled={isExporting}>
-          Export Frame as PDF
+          This frame as PDF
         </MenuItem>
       </Menu>
       <ExportProgressDialog progress={progress} />
