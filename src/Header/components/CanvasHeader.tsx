@@ -1,40 +1,26 @@
-import Close from "@mui/icons-material/Close";
-import Edit from "@mui/icons-material/Edit";
-import Save from "@mui/icons-material/Save";
-import Undo from "@mui/icons-material/Undo";
-import Redo from "@mui/icons-material/Redo";
-import {
-  AppBar,
-  Box,
-  Button,
-  IconButton,
-  TextField,
-  Toolbar,
-  Tooltip,
-  Typography,
-  useTheme,
-} from "@mui/material";
-import React, { useEffect, useState } from "react";
+"use client";
+
+import { Box, ButtonBase, Tooltip } from "@mui/material";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import React, { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useParams, useRouter } from "next/navigation";
-import { renamePresentation } from "../actions";
-import { updatePresentationTitle, undo, redo } from "../../Frames/actions";
+import FeedbackButton from "../../Feedback/components/FeedbackButton";
+import { redo, undo, updatePresentationTitle } from "../../Frames/actions";
 import { toggleModal } from "../../Presentation/actions";
 import State from "../../stateInterface";
+import Icon from "../../ui/Icon";
+import { cssVar } from "../../ui/tokens";
+import { renamePresentation } from "../actions";
+import { BrandBar, BrandLogo } from "./BrandBar";
 import ExportVideo from "./ExportVideo";
-import FeedbackButton from "../../Feedback/components/FeedbackButton";
+import { headerButtonSx, HeaderIconButton } from "./headerControls";
 import SaveIndicator from "./SaveIndicator";
 
-// interface HeaderProps {
-// }
-
+// The editor's top bar: home, the presentation's name and save status on the
+// left; undo/redo, Present, Share and Export on the right.
 const CanvasHeader = () => {
-  const theme = useTheme();
   const dispatch = useDispatch();
-  const router = useRouter();
-  const presentationTitle = useSelector((state: State) => state.frames.title);
-  const [isTitleEditing, setIsTitleEditing] = useState(false);
-  const [currentTitle, setCurrentTitle] = useState(presentationTitle);
   const { id: presentationId } = useParams<{ id: string }>();
   // Undo is off while an AI turn runs: the turn is being recorded as one undo
   // step, and undoing underneath it would pull the canvas out from under the
@@ -46,10 +32,6 @@ const CanvasHeader = () => {
   const canRedo = useSelector(
     (state: State) => state.frames._future.length > 0 && !state.sidebars.isAiBusy,
   );
-
-  useEffect(() => {
-    setCurrentTitle(presentationTitle);
-  }, [presentationTitle]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -69,123 +51,185 @@ const CanvasHeader = () => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [dispatch, isAiBusy]);
 
-  const handleSave = async () => {
-    await renamePresentation(presentationId, currentTitle);
-    dispatch(updatePresentationTitle(currentTitle));
-    setIsTitleEditing(false);
+  return (
+    <BrandBar>
+      <Tooltip title="All presentations">
+        <Link href="/" aria-label="Scillustrate home" style={{ display: "flex", alignItems: "center" }}>
+          <BrandLogo alt="" />
+        </Link>
+      </Tooltip>
+      <Divider />
+      <Box sx={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+        <PresentationTitle presentationId={presentationId} />
+        <SaveIndicator />
+      </Box>
+      <Box sx={{ flex: 1 }} />
+      <Box sx={{ display: "flex", alignItems: "center", gap: "2px" }}>
+        <HeaderIconButton label="Undo (⌘Z)" onClick={() => dispatch(undo())} disabled={!canUndo}>
+          <Icon name="undo" size={18} />
+        </HeaderIconButton>
+        <HeaderIconButton label="Redo (⌘⇧Z)" onClick={() => dispatch(redo())} disabled={!canRedo}>
+          <Icon name="redo" size={18} />
+        </HeaderIconButton>
+        <FeedbackButton
+          renderTrigger={(open) => (
+            <HeaderIconButton label="Send feedback" onClick={open}>
+              <Icon name="feedback" size={18} />
+            </HeaderIconButton>
+          )}
+        />
+      </Box>
+      <Divider />
+      <ButtonBase
+        onClick={() => dispatch(toggleModal(true))}
+        sx={{
+          ...headerButtonSx,
+          color: "#E6F2EB",
+          border: "1px solid rgba(255,255,255,.25)",
+          "&:hover": { bgcolor: "rgba(255,255,255,.08)" },
+        }}
+      >
+        <Icon name="play" size={14} strokeWidth={0} />
+        Present
+      </ButtonBase>
+      <ShareButton presentationId={presentationId} />
+      <ExportVideo presentationId={presentationId} />
+    </BrandBar>
+  );
+};
+
+function Divider() {
+  return <Box aria-hidden="true" sx={{ width: "1px", height: 24, flexShrink: 0, bgcolor: "rgba(255,255,255,.18)" }} />;
+}
+
+// The presentation's name, edited in place: click it, type, then Enter or
+// click away to save; Escape puts the old name back. An empty name isn't
+// saved. The rename shows straight away and is rolled back if it fails.
+function PresentationTitle({ presentationId }: { presentationId: string }) {
+  const dispatch = useDispatch();
+  const title = useSelector((state: State) => state.frames.title);
+  const [draft, setDraft] = useState(title);
+  const [failed, setFailed] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Escape blurs the input too; this stops that blur from saving.
+  const cancelled = useRef(false);
+
+  useEffect(() => setDraft(title), [title]);
+
+  const commit = async () => {
+    const next = draft.trim();
+    if (cancelled.current || !next || next === title) {
+      cancelled.current = false;
+      setDraft(title);
+      return;
+    }
+    const previous = title;
+    setFailed(false);
+    dispatch(updatePresentationTitle(next));
+    const { success } = await renamePresentation(presentationId, next);
+    if (!success) {
+      dispatch(updatePresentationTitle(previous));
+      setFailed(true);
+    }
   };
 
   return (
-    <AppBar position="static" style={{ zIndex: 25 }}>
-      <Toolbar
-        style={{
-          paddingLeft: theme.spacing(7),
-          paddingRight: theme.spacing(7),
+    <Tooltip title={failed ? "Couldn't rename the presentation. Please try again." : "Rename"}>
+      {/* The hidden copy of the text sizes the input to its content. */}
+      <Box
+        data-value={draft || " "}
+        sx={{
+          display: "inline-grid",
+          minWidth: 0,
+          maxWidth: 360,
+          "&::after": {
+            gridArea: "1 / 1",
+            font: `600 14px ${cssVar("font-sans")}`,
+            p: "6px 8px",
+            minWidth: "2ch",
+            content: "attr(data-value)",
+            visibility: "hidden",
+            whiteSpace: "pre",
+            overflow: "hidden",
+          },
+          "& input": {
+            gridArea: "1 / 1",
+            font: `600 14px ${cssVar("font-sans")}`,
+            p: "6px 8px",
+            width: "100%",
+            boxSizing: "border-box",
+            border: 0,
+            borderRadius: "6px",
+            color: "#fff",
+            textOverflow: "ellipsis",
+            bgcolor: "rgba(255,255,255,.06)",
+            outline: failed ? "1px solid #F4A39B" : 0,
+            "&:hover": { bgcolor: "rgba(255,255,255,.1)" },
+            "&:focus": { bgcolor: "rgba(255,255,255,.12)", outline: `2px solid ${cssVar("mint")}`, textOverflow: "clip" },
+          },
         }}
       >
-        <Box style={{ flexGrow: 1, display: "flex" }} alignItems="center">
-          <img
-            src="/assets/logo/scillustrate-logo-white-no-padding.png"
-            alt="Scillustrate"
-            style={{ height: 24, marginBottom: 9, marginRight: 16 }}
-          />
-          {isTitleEditing && (
-            <>
-              <TextField
-                value={currentTitle}
-                size="small"
-                InputProps={{ sx: { bgcolor: "white" } }}
-                onChange={(e) => setCurrentTitle(e.target.value)}
-              />
-              <IconButton
-                component="span"
-                size="small"
-                sx={{ color: "white" }}
-                onClick={handleSave}
-              >
-                <Save sx={{ fontSize: "1.5rem" }} />
-              </IconButton>
-              <IconButton
-                component="span"
-                size="small"
-                sx={{ color: "white" }}
-                onClick={() => setIsTitleEditing(false)}
-              >
-                <Close sx={{ fontSize: "1.5rem" }} />
-              </IconButton>
-            </>
-          )}
-          {!isTitleEditing && (
-            <>
-              <Typography>{presentationTitle}</Typography>
-              <IconButton
-                component="span"
-                size="small"
-                sx={{ color: "white" }}
-                onClick={() => setIsTitleEditing(true)}
-              >
-                <Edit sx={{ fontSize: "1rem" }} />
-              </IconButton>
-            </>
-          )}
-          <SaveIndicator />
-        </Box>
-        <Tooltip title="Undo (⌘Z)">
-          <span>
-            <IconButton
-              color="inherit"
-              onClick={() => dispatch(undo())}
-              disabled={!canUndo}
-              size="small"
-              sx={{ "&.Mui-disabled": { color: "rgba(255,255,255,0.5)" } }}
-            >
-              <Undo />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <Tooltip title="Redo (⌘⇧Z)">
-          <span>
-            <IconButton
-              color="inherit"
-              onClick={() => dispatch(redo())}
-              disabled={!canRedo}
-              size="small"
-              sx={{ "&.Mui-disabled": { color: "rgba(255,255,255,0.5)" } }}
-            >
-              <Redo />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <Button
-          color="inherit"
-          onClick={() => router.push("/")}
-          sx={{ "&:hover": { bgcolor: "rgba(255,255,255,0.1)" } }}
-        >
-          Home
-        </Button>
-        <Button
-          color="inherit"
-          onClick={() => dispatch(toggleModal(true))}
-          sx={{ "&:hover": { bgcolor: "rgba(255,255,255,0.1)" } }}
-        >
-          Preview
-        </Button>
-        <Button
-          color="inherit"
-          onClick={() => {
-            navigator.clipboard.writeText(
-              `${window.location.origin}/presentations/${presentationId}/present`,
-            );
+        <input
+          ref={inputRef}
+          aria-label="Presentation name"
+          value={draft}
+          size={1}
+          maxLength={200}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") inputRef.current?.blur();
+            if (e.key === "Escape") {
+              cancelled.current = true;
+              inputRef.current?.blur();
+            }
           }}
-          sx={{ "&:hover": { bgcolor: "rgba(255,255,255,0.1)" } }}
-        >
-          Get presentation link
-        </Button>
-        <FeedbackButton compact />
-        <ExportVideo presentationId={presentationId} />
-      </Toolbar>
-    </AppBar>
+        />
+      </Box>
+    </Tooltip>
   );
-};
+}
+
+// Copies the link viewers open the presentation with, and says so for a
+// couple of seconds.
+function ShareButton({ presentationId }: { presentationId: string }) {
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const share = async () => {
+    const url = `${window.location.origin}/presentations/${presentationId}/present`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setStatus("copied");
+    } catch {
+      setStatus("failed");
+    }
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setStatus("idle"), 2500);
+  };
+
+  return (
+    <Tooltip title={status === "failed" ? "Couldn't copy the link. Please try again." : "Copy a link to the presentation"}>
+      <ButtonBase
+        onClick={share}
+        sx={{
+          ...headerButtonSx,
+          bgcolor: cssVar("mint"),
+          color: cssVar("mint-ink"),
+          "&:hover": { bgcolor: "#93DCB5" },
+        }}
+      >
+        <Icon name={status === "copied" ? "check" : "link"} size={16} />
+        <Box component="span" role="status" aria-live="polite">
+          {status === "copied" ? "Link copied" : "Share"}
+        </Box>
+      </ButtonBase>
+    </Tooltip>
+  );
+}
 
 export default CanvasHeader;

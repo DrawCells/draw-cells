@@ -1,18 +1,37 @@
 import CloudOff from "@mui/icons-material/CloudOff";
 import ErrorOutline from "@mui/icons-material/ErrorOutline";
-import { Box, Button, CircularProgress, Tooltip, Typography } from "@mui/material";
+import { Box, Button, Tooltip } from "@mui/material";
 import React from "react";
 import { useSaveState } from "../../Canvas/hooks/useAutosave";
+import Icon from "../../ui/Icon";
+import { cssVar } from "../../ui/tokens";
 
 // Autosave status, next to the presentation title. Quiet while saves go
-// through; says so plainly when they don't, because the canvas keeps working
-// either way and a lost save is otherwise invisible until the next reload.
+// through ("Saved", "Saving…"); says so plainly when they don't, because the
+// canvas keeps working either way and a lost save is otherwise invisible
+// until the next reload.
 export default function SaveIndicator() {
   const state = useSaveState();
 
-  if (state === "idle") return null;
-  if (state === "saving") {
-    return <CircularProgress size={16} sx={{ ml: 2, color: "white" }} />;
+  if (state === "idle" || state === "saving") {
+    return (
+      <Box
+        component="span"
+        role="status"
+        sx={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "5px",
+          flexShrink: 0,
+          font: `500 12px ${cssVar("font-sans")}`,
+          color: "#A9CBB9",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {state === "idle" && <Icon name="check" size={14} />}
+        {state === "idle" ? "Saved" : "Saving…"}
+      </Box>
+    );
   }
 
   if (state === "signed_out") {
@@ -29,7 +48,7 @@ export default function SaveIndicator() {
             href="/login"
             target="_blank"
             rel="noopener"
-            sx={{ ml: 1, py: 0, borderColor: "rgba(255,255,255,0.6)" }}
+            sx={{ ml: 1, py: 0, minHeight: 0, font: `600 12px ${cssVar("font-sans")}`, textTransform: "none", borderColor: "rgba(255,255,255,0.6)" }}
           >
             Sign in
           </Button>
@@ -74,20 +93,18 @@ function Notice({
       sx={{
         display: "flex",
         alignItems: "center",
-        ml: 2,
+        flexShrink: 0,
         px: 1,
-        py: 0.25,
-        borderRadius: 1,
+        py: 0.5,
+        borderRadius: cssVar("radius-sm"),
         bgcolor: "rgba(255,255,255,0.15)",
         color: "white",
       }}
     >
       <Tooltip title={tooltip}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, font: `500 12px ${cssVar("font-sans")}`, whiteSpace: "nowrap", "& svg": { fontSize: 16 } }}>
           {icon}
-          <Typography variant="body2" noWrap>
-            {label}
-          </Typography>
+          {label}
         </Box>
       </Tooltip>
       {action}

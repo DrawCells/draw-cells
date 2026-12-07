@@ -1,6 +1,6 @@
 "use client";
 
-import FeedbackOutlined from "@mui/icons-material/FeedbackOutlined";
+import Icon from "../../ui/Icon";
 import {
   Alert,
   Box,
@@ -12,13 +12,11 @@ import {
   DialogContent,
   DialogTitle,
   FormControlLabel,
-  IconButton,
   Snackbar,
   Stack,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
-  Tooltip,
   Typography,
 } from "@mui/material";
 import { toSvg } from "html-to-image";
@@ -117,11 +115,12 @@ async function captureScreenshot(): Promise<string | null> {
 }
 
 interface FeedbackButtonProps {
-  // Icon-only, for the crowded editor toolbar.
-  compact?: boolean;
+  // Draws the button that opens the dialog, in place of the default labelled
+  // one (the editor's top bar uses its own icon button).
+  renderTrigger?: (open: () => void) => React.ReactNode;
 }
 
-const FeedbackButton = ({ compact = false }: FeedbackButtonProps) => {
+const FeedbackButton = ({ renderTrigger }: FeedbackButtonProps) => {
   const pathname = usePathname();
   const params = useParams<{ id?: string }>();
   const [open, setOpen] = useState(false);
@@ -185,16 +184,12 @@ const FeedbackButton = ({ compact = false }: FeedbackButtonProps) => {
 
   return (
     <>
-      {compact ? (
-        <Tooltip title="Send feedback">
-          <IconButton color="inherit" size="small" onClick={handleOpen} sx={{ mr: 1 }}>
-            <FeedbackOutlined />
-          </IconButton>
-        </Tooltip>
+      {renderTrigger ? (
+        renderTrigger(handleOpen)
       ) : (
         <Button
           color="inherit"
-          startIcon={<FeedbackOutlined />}
+          startIcon={<Icon name="feedback" size={18} />}
           onClick={handleOpen}
           sx={{ mr: 1, "&:hover": { bgcolor: "rgba(255,255,255,0.1)" } }}
         >
