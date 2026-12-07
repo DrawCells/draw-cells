@@ -12,6 +12,7 @@ import State from "../../stateInterface";
 import Icon from "../../ui/Icon";
 import { cssVar } from "../../ui/tokens";
 import { renamePresentation } from "../actions";
+import { BrandBar, BrandLogo } from "./BrandBar";
 import ExportVideo from "./ExportVideo";
 import { headerButtonSx, HeaderIconButton } from "./headerControls";
 import SaveIndicator from "./SaveIndicator";
@@ -51,27 +52,10 @@ const CanvasHeader = () => {
   }, [dispatch, isAiBusy]);
 
   return (
-    <Box
-      component="header"
-      sx={{
-        height: 56,
-        flexShrink: 0,
-        bgcolor: cssVar("brand"),
-        display: "flex",
-        alignItems: "center",
-        gap: "12px",
-        p: "0 12px 0 16px",
-        position: "relative",
-        zIndex: 25,
-      }}
-    >
+    <BrandBar>
       <Tooltip title="All presentations">
         <Link href="/" aria-label="Scillustrate home" style={{ display: "flex", alignItems: "center" }}>
-          <img
-            src="/assets/logo/scillustrate-logo-white-no-padding.png"
-            alt=""
-            style={{ height: 24, marginBottom: 6, display: "block" }}
-          />
+          <BrandLogo alt="" />
         </Link>
       </Tooltip>
       <Divider />
@@ -110,7 +94,7 @@ const CanvasHeader = () => {
       </ButtonBase>
       <ShareButton presentationId={presentationId} />
       <ExportVideo presentationId={presentationId} />
-    </Box>
+    </BrandBar>
   );
 };
 
