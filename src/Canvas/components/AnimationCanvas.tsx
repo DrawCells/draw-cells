@@ -7,7 +7,7 @@ import { HTML5Backend } from "react-dnd-html5-backend";
 import { Layer, Rect, Shape, Stage, Transformer } from "react-konva";
 import { useDispatch, useSelector } from "react-redux";
 import { useParams } from "next/navigation";
-import { leftDrawerWidth } from "../../constants";
+import { leftDrawerWidth, rightDrawerAssistantWidth, rightDrawerWidth } from "../../constants";
 import { unselectAllSprites } from "../../Frames/actions";
 import { Sprite } from "../../Frames/reducers/frames";
 import Header from "../../Header/components/CanvasHeader";
@@ -125,6 +125,8 @@ function AnimationCanvas() {
     (state: State) => state.frames.currentFrame.backgroundUrl,
   );
   const isSpritesSidebarOpen = useSelector((state: State) => state.sidebars.isSpritesOpen);
+  const isRightPanelOpen = useSelector((state: State) => state.sidebars.isPropertiesOpen);
+  const rightPanelTab = useSelector((state: State) => state.sidebars.rightPanelTab);
   const scale = useSelector((state: State) => state.canvas.scale);
   const canvasWidth = useSelector((state: State) => state.canvas.width);
   const canvasHeight = useSelector((state: State) => state.canvas.height);
@@ -166,13 +168,20 @@ function AnimationCanvas() {
   const theme = useTheme();
   const smallDrawerWidth: number = parseInt(theme.spacing(6).replace("px", ""));
   const leftWidth = isSpritesSidebarOpen ? leftDrawerWidth : smallDrawerWidth;
+  // Like the left sidebar, the open right panel takes its width from the
+  // canvas area rather than lying over it, so nothing hides behind it.
+  const rightWidth = isRightPanelOpen
+    ? rightPanelTab === "assistant"
+      ? rightDrawerAssistantWidth
+      : rightDrawerWidth
+    : smallDrawerWidth;
   const containerStyle: React.CSSProperties = {
     height: `calc(100% - ${smallDrawerWidth}px)`,
     display: "flex",
     flexDirection: "column",
     marginLeft: leftWidth,
-    marginRight: smallDrawerWidth,
-    width: `calc(100% - ${smallDrawerWidth + leftWidth}px)`,
+    marginRight: rightWidth,
+    width: `calc(100% - ${rightWidth + leftWidth}px)`,
     alignItems: "center",
     justifyContent: "center",
     position: "relative",

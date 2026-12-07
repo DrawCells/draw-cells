@@ -1,468 +1,19 @@
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import TuneIcon from '@mui/icons-material/Tune';
-import { Box, IconButton, Input, MenuItem, Select, Slider, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, Tooltip, Typography, useTheme } from '@mui/material';
-import React, { useEffect, useRef, useState } from 'react';
+"use client";
+
+import { Box, ButtonBase, Tooltip, useTheme } from '@mui/material';
 import { useDispatch, useSelector } from 'react-redux';
-import { useParams } from 'next/navigation';
 import ChatPanel from '../../Ai/components/ChatPanel';
-import { setCanvasSize } from '../../Canvas/actions';
-import { CANVAS_MAX_SIZE, CANVAS_MIN_SIZE, CANVAS_SIZE_PRESETS, rightDrawerAssistantWidth, rightDrawerWidth } from '../../constants';
+import { rightDrawerAssistantWidth, rightDrawerWidth } from '../../constants';
 import { useFeatureFlag } from '../../FeatureFlags/FeatureFlagsProvider';
-import { setFrameTitle, updateSpritesByIds } from '../../Frames/actions';
-import { resizePresentationCanvas } from '../../Header/actions';
-import { getFrameLabel, isArrowSprite, isTextSprite } from '../../Frames/reducers/frames';
 import State from '../../stateInterface';
+import Icon from '../../ui/Icon';
+import { cssVar } from '../../ui/tokens';
 import { openRightPanel, RightPanelTab, setRightPanelTab, toggleProperties } from '../actions';
+import { Segmented } from './inspector';
+import NothingSelectedPanel from './properties/NothingSelectedPanel';
+import SelectionPanel from './properties/SelectionPanel';
+import { useSelection } from './properties/useSelection';
 import RailButton from './RailButton';
-
-// The sidebar displays the first selected sprite's values but applies edits to
-// every selected sprite. Sprite mutations are id-addressed, so this reads the
-// selection here and passes the ids down to the action. `currentSprites` is
-// selected (rather than a derived id array) so the reference stays stable and
-// useSelector doesn't re-render on every unrelated store change.
-function useUpdateSelectedSprites() {
-  const dispatch = useDispatch();
-  const currentSprites = useSelector((state: State) => state.frames.currentSprites);
-  return (fields: Record<string, any>) =>
-    dispatch(updateSpritesByIds({ ids: currentSprites.map((s) => s.id), fields }));
-}
-
-function ColorInput({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-}) {
-  return (
-    <Input
-      type="color"
-      disableUnderline
-      value={value}
-      onChange={onChange}
-      sx={{
-        '& input[type=color]': {
-          width: 56,
-          height: 28,
-          padding: 0,
-          cursor: 'pointer',
-        },
-        '& input[type=color]::-webkit-color-swatch-wrapper': { padding: 0 },
-        '& input[type=color]::-webkit-color-swatch': {
-          border: '1px solid #ccc',
-          borderRadius: '4px',
-        },
-        '& input[type=color]::-moz-color-swatch': {
-          border: '1px solid #ccc',
-          borderRadius: '4px',
-        },
-      }}
-    />
-  );
-}
-
-function SectionHeader({ title }: { title: string }) {
-  return (
-    <TableRow>
-      <TableCell colSpan={2}>
-        <Typography align="center" variant="body2" style={{ fontWeight: 'bold' }}>{title}</Typography>
-      </TableCell>
-    </TableRow>
-  );
-}
-
-// The current frame's title. Like the canvas size it commits on Enter or blur,
-// so a rename is one undo entry rather than one per keystroke. Clearing the
-// field removes the custom title and the frame falls back to "Frame N".
-function FrameProperties() {
-  const dispatch = useDispatch();
-  const currentFrame = useSelector((state: State) => state.frames.currentFrame);
-  const frames = useSelector((state: State) => state.frames.frames);
-  const index = frames.findIndex((f) => f.id === currentFrame.id);
-  const positionLabel = getFrameLabel(null, index);
-  const savedTitle = getFrameLabel(currentFrame, index) === positionLabel ? '' : currentFrame.title.trim();
-
-  const [draft, setDraft] = useState(savedTitle);
-
-  // Follow the store when switching frames, undoing, or loading.
-  useEffect(() => {
-    setDraft(savedTitle);
-  }, [currentFrame.id, savedTitle]);
-
-  const commit = () => {
-    if (draft.trim() !== savedTitle) {
-      dispatch(setFrameTitle(currentFrame.id, draft));
-    }
-  };
-
-  return (
-    <>
-      <SectionHeader title="Frame" />
-      <TableRow key="frameTitle">
-        <TableCell>Title</TableCell>
-        <TableCell>
-          <Input
-            value={draft}
-            placeholder={positionLabel}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-              if (e.key === 'Escape') {
-                setDraft(savedTitle);
-                (e.target as HTMLInputElement).blur();
-              }
-            }}
-          />
-        </TableCell>
-      </TableRow>
-    </>
-  );
-}
-
-const isValidCanvasSize = (n: number) =>
-  Number.isInteger(n) && n >= CANVAS_MIN_SIZE && n <= CANVAS_MAX_SIZE;
-
-// The presentation's canvas size. A preset applies on pick; typed width/height
-// apply on Enter or blur rather than per keystroke, since each apply is a DB
-// write and intermediate values (typing 1200 passes through 120) would resize
-// the canvas. Sprites keep their coordinates, so shrinking the canvas can leave
-// some outside it.
-function CanvasProperties() {
-  const dispatch = useDispatch();
-  const { id: presentationId } = useParams<{ id: string }>();
-  const width = useSelector((state: State) => state.canvas.width);
-  const height = useSelector((state: State) => state.canvas.height);
-
-  const [draftWidth, setDraftWidth] = useState(String(width));
-  const [draftHeight, setDraftHeight] = useState(String(height));
-  const [saveError, setSaveError] = useState(false);
-
-  // Follow the store when the size changes underneath (presentation load, or a
-  // failed save rolling back).
-  useEffect(() => {
-    setDraftWidth(String(width));
-    setDraftHeight(String(height));
-  }, [width, height]);
-
-  const parsedWidth = Number(draftWidth);
-  const parsedHeight = Number(draftHeight);
-  const widthValid = isValidCanvasSize(parsedWidth);
-  const heightValid = isValidCanvasSize(parsedHeight);
-  const matchingPreset = CANVAS_SIZE_PRESETS.find(
-    (p) => p.width === width && p.height === height,
-  );
-
-  const applySize = async (newWidth: number, newHeight: number) => {
-    if (!isValidCanvasSize(newWidth) || !isValidCanvasSize(newHeight)) return;
-    if (newWidth === width && newHeight === height) return;
-    const previous = { width, height };
-    setSaveError(false);
-    dispatch(setCanvasSize(newWidth, newHeight));
-    const { success } = await resizePresentationCanvas(presentationId, newWidth, newHeight);
-    if (!success) {
-      dispatch(setCanvasSize(previous.width, previous.height));
-      setSaveError(true);
-    }
-  };
-
-  // Commit typed values; an invalid field snaps back to the current size.
-  const commitDraft = () => {
-    if (widthValid && heightValid) {
-      applySize(parsedWidth, parsedHeight);
-    } else {
-      setDraftWidth(String(width));
-      setDraftHeight(String(height));
-    }
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-  };
-
-  return (
-    <>
-      <SectionHeader title="Canvas" />
-      <TableRow key="canvasPreset">
-        <TableCell>Preset</TableCell>
-        <TableCell>
-          <Select
-            value={matchingPreset?.label ?? 'custom'}
-            onChange={(e) => {
-              const preset = CANVAS_SIZE_PRESETS.find((p) => p.label === e.target.value);
-              if (preset) applySize(preset.width, preset.height);
-            }}
-            size="small"
-            fullWidth
-          >
-            {CANVAS_SIZE_PRESETS.map((p) => (
-              <MenuItem key={p.label} value={p.label}>
-                {p.label}
-              </MenuItem>
-            ))}
-            <MenuItem value="custom" disabled>Custom</MenuItem>
-          </Select>
-        </TableCell>
-      </TableRow>
-      <TableRow key="canvasWidth">
-        <TableCell>Width</TableCell>
-        <TableCell>
-          <Input
-            type="number"
-            value={draftWidth}
-            error={!widthValid}
-            onChange={(e) => setDraftWidth(e.target.value)}
-            onBlur={commitDraft}
-            onKeyDown={handleKeyDown}
-            inputProps={{ min: CANVAS_MIN_SIZE, max: CANVAS_MAX_SIZE }}
-          />
-        </TableCell>
-      </TableRow>
-      <TableRow key="canvasHeight">
-        <TableCell>Height</TableCell>
-        <TableCell>
-          <Input
-            type="number"
-            value={draftHeight}
-            error={!heightValid}
-            onChange={(e) => setDraftHeight(e.target.value)}
-            onBlur={commitDraft}
-            onKeyDown={handleKeyDown}
-            inputProps={{ min: CANVAS_MIN_SIZE, max: CANVAS_MAX_SIZE }}
-          />
-        </TableCell>
-      </TableRow>
-      <TableRow key="canvasHint">
-        <TableCell colSpan={2}>
-          <Typography
-            variant="caption"
-            color={saveError ? 'error' : 'text.secondary'}
-            component="p"
-          >
-            {saveError
-              ? "Couldn't save the new size. Please try again."
-              : `Whole numbers from ${CANVAS_MIN_SIZE}–${CANVAS_MAX_SIZE}. Content keeps its position.`}
-          </Typography>
-        </TableCell>
-      </TableRow>
-      <TableRow key="canvasGridHint">
-        <TableCell colSpan={2}>
-          <Typography variant="caption" color="text.secondary" component="p">
-            The grid and snapping are in the view controls at the bottom right
-            of the canvas.
-          </Typography>
-        </TableCell>
-      </TableRow>
-    </>
-  );
-}
-
-function TextProperties({ currentSprite }: any) {
-  const updateSelected = useUpdateSelectedSprites();
-
-  // Local state so the field stays responsive while typing; the store update
-  // (which is undo-tracked) is debounced so a burst of typing is one undo entry.
-  const [textValue, setTextValue] = useState(currentSprite?.text ?? '');
-  const timer = useRef<any>(null);
-  const spriteId = currentSprite?.id;
-
-  // Reset to the store value when a different sprite is selected, and drop any
-  // pending debounced dispatch so it can't land on the newly selected sprite.
-  useEffect(() => {
-    setTextValue(currentSprite?.text ?? '');
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spriteId]);
-
-  const commit = (value: string) => {
-    if (value !== (currentSprite?.text ?? '')) {
-      updateSelected({ text: value });
-    }
-  };
-
-  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => {
-    const value = e.target.value;
-    setTextValue(value);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => commit(value), 400);
-  };
-
-  // Flush immediately on blur (e.g. clicking another sprite) so we don't lose
-  // the last keystrokes still inside the debounce window.
-  const handleBlur = () => {
-    if (timer.current) {
-      clearTimeout(timer.current);
-      timer.current = null;
-    }
-    commit(textValue);
-  };
-
-  return (
-    <>
-      <SectionHeader title="Text" />
-      <TableRow key="text">
-        <TableCell>Text</TableCell>
-        <TableCell>
-          <Input
-            multiline
-            value={textValue}
-            onChange={handleChange}
-            onBlur={handleBlur}
-          />
-        </TableCell>
-      </TableRow>
-      <TableRow key="fontSize">
-        <TableCell>Font Size</TableCell>
-        <TableCell>
-          <Input
-            type="number"
-            value={currentSprite?.fontSize ?? ''}
-            onChange={(e) => updateSelected({ fontSize: parseInt(e.target.value) || 0 })}
-          />
-        </TableCell>
-      </TableRow>
-      <TableRow key="fill">
-        <TableCell>Color</TableCell>
-        <TableCell>
-          <ColorInput
-            value={currentSprite?.fill || '#000000'}
-            onChange={(e) => updateSelected({ fill: e.target.value })}
-          />
-        </TableCell>
-      </TableRow>
-      <TableRow key="fontFamily">
-        <TableCell>Font</TableCell>
-        <TableCell>
-          <Select
-            size="small"
-            value={currentSprite?.fontFamily || 'Arial'}
-            onChange={(e) => updateSelected({ fontFamily: e.target.value })}
-          >
-            <MenuItem value="Arial">Arial</MenuItem>
-            <MenuItem value="Times New Roman">Times New Roman</MenuItem>
-            <MenuItem value="Courier New">Courier New</MenuItem>
-            <MenuItem value="Georgia">Georgia</MenuItem>
-            <MenuItem value="Verdana">Verdana</MenuItem>
-          </Select>
-        </TableCell>
-      </TableRow>
-      <TableRow key="align">
-        <TableCell>Align</TableCell>
-        <TableCell>
-          <Select
-            size="small"
-            value={currentSprite?.align || 'left'}
-            onChange={(e) => updateSelected({ align: e.target.value })}
-          >
-            <MenuItem value="left">Left</MenuItem>
-            <MenuItem value="center">Center</MenuItem>
-            <MenuItem value="right">Right</MenuItem>
-          </Select>
-        </TableCell>
-      </TableRow>
-      <TableRow key="fontStyle">
-        <TableCell>Style</TableCell>
-        <TableCell>
-          <Select
-            size="small"
-            value={currentSprite?.fontStyle || 'normal'}
-            onChange={(e) => updateSelected({ fontStyle: e.target.value })}
-          >
-            <MenuItem value="normal">Normal</MenuItem>
-            <MenuItem value="bold">Bold</MenuItem>
-            <MenuItem value="italic">Italic</MenuItem>
-            <MenuItem value="italic bold">Bold Italic</MenuItem>
-          </Select>
-        </TableCell>
-      </TableRow>
-    </>
-  );
-}
-
-function ArrowProperties({ currentSprite }: any) {
-  const updateSelected = useUpdateSelectedSprites();
-  return (
-    <>
-      <SectionHeader title="Arrow" />
-      <TableRow key="stroke">
-        <TableCell>Color</TableCell>
-        <TableCell>
-          <ColorInput
-            value={currentSprite?.stroke || '#000000'}
-            onChange={(e) => updateSelected({ stroke: e.target.value })}
-          />
-        </TableCell>
-      </TableRow>
-    </>
-  );
-}
-
-function ChaoticAnimationProperties({currentSprite}: any) {
-  const updateSelected = useUpdateSelectedSprites()
-  const [rangeOfMovementSlider, setRangeOfMovementSlider] = useState(currentSprite.rangeOfMovement)
-  const [nrOfIterationsSlider, setNrOfIterationsSlider] = useState(currentSprite.nrOfIterations)
-
-  useEffect(() => {
-    setRangeOfMovementSlider(currentSprite.rangeOfMovement)
-    setNrOfIterationsSlider(currentSprite.nrOfIterations)
-  }, [currentSprite])
-
-  return (
-    <>
-      {/* <TableRow key="minTravelDistance">
-        <TableCell>Min. Travel Distance</TableCell>
-        <TableCell>
-          <Input
-            type="number"
-            value={currentSprite?.minTravelDistance || ''}
-            onChange={(e) => updateSelected({ minTravelDistance: parseInt(e.target.value) })}
-          />
-        </TableCell>
-      </TableRow> */}
-      <TableRow key="rangeOfMovement">
-        <TableCell>Narrow/Wide</TableCell>
-        <TableCell>
-          {/* <Input
-            type="number"
-            value={currentSprite?.rangeOfMovement || ''}
-            onChange={(e) => updateSelected({ rangeOfMovement: parseInt(e.target.value) })}
-          /> */}
-          <Slider
-            step={10}
-            min={10}
-            max={500}
-            valueLabelDisplay="auto"
-            onChange={(e, newValue) => setRangeOfMovementSlider(newValue)}
-            onChangeCommitted={(e, newValue) => updateSelected({ rangeOfMovement: newValue })}
-            value={rangeOfMovementSlider}
-          />
-        </TableCell>
-      </TableRow>
-      <TableRow key="nrOfIterations">
-        <TableCell>Slow/Fast</TableCell>
-        <TableCell>
-          {/* <Input
-            type="number"
-            value={currentSprite?.nrOfIterations || ''}
-            onChange={(e) => updateSelected({ nrOfIterations: parseInt(e.target.value || '0') })}
-          /> */}
-          <Slider
-            step={1}
-            min={1}
-            max={30}
-            valueLabelDisplay="auto"
-            onChange={(e, newValue) => setNrOfIterationsSlider(newValue)}
-            onChangeCommitted={(e, newValue) => updateSelected({ nrOfIterations: newValue })}
-            value={nrOfIterationsSlider}
-          />
-        </TableCell>
-      </TableRow>
-    </>
-  )
-}
 
 // Stands in for PropertiesSidebar while the feature flags stream in (they
 // decide whether it has an Assistant tab). Same box, no contents, so nothing
@@ -481,8 +32,8 @@ export function PropertiesSidebarPlaceholder() {
         right: 0,
         height: '100%',
         width: isOpen ? rightDrawerWidth : railWidth,
-        bgcolor: '#fff',
-        borderLeft: 'solid 1px #ddd',
+        bgcolor: cssVar('surface'),
+        borderLeft: `1px solid ${cssVar('line')}`,
         zIndex: 5,
       }}
     />
@@ -518,18 +69,18 @@ export default function PropertiesSidebar() {
         height: '100%',
         width: isOpen ? openWidth : railWidth,
         transition: 'width 0.3s ease-out',
-        bgcolor: '#fff',
-        borderLeft: 'solid 1px #ddd',
+        bgcolor: cssVar('surface'),
+        borderLeft: `1px solid ${cssVar('line')}`,
         // The workspace lock sits at 1300.
         zIndex: isAiAgentEnabled && isAiBusy ? 1301 : 5,
         overflow: 'hidden',
       }}
     >
       {!isOpen && (
-        <Box sx={{display: 'flex', flexDirection: 'column', alignItems: 'center', pt: 1, gap: 0.5}}>
+        <Box sx={{display: 'flex', flexDirection: 'column', alignItems: 'center', pt: '10px', gap: 0.5}}>
           <RailButton
             title="Properties"
-            icon={<TuneIcon />}
+            icon={<Icon name="sliders" size={18} />}
             active={tab === 'properties'}
             disabled={isAiBusy && isAiAgentEnabled}
             onClick={() => dispatch(openRightPanel('properties'))}
@@ -538,7 +89,7 @@ export default function PropertiesSidebar() {
           {isAiAgentEnabled && (
             <RailButton
               title="Assistant"
-              icon={<AutoAwesomeIcon />}
+              icon={<Icon name="sparkle" size={18} />}
               active={tab === 'assistant'}
               onClick={() => dispatch(openRightPanel('assistant'))}
               tooltipPlacement="left"
@@ -563,47 +114,49 @@ export default function PropertiesSidebar() {
             display: 'flex',
             alignItems: 'center',
             gap: 0.5,
-            pl: 0.5,
-            pr: 1,
-            borderBottom: 'solid 1px #e2e7e4',
+            p: '10px 12px 10px 8px',
+            minHeight: 54,
+            boxSizing: 'border-box',
+            borderBottom: `1px solid ${cssVar('hairline')}`,
             flexShrink: 0,
           }}
         >
           <Tooltip title="Collapse panel" placement="bottom">
-            <IconButton size="small" aria-label="Collapse right panel" onClick={() => dispatch(toggleProperties())}>
-              <ChevronRightIcon fontSize="small" />
-            </IconButton>
+            <ButtonBase
+              aria-label="Collapse right panel"
+              onClick={() => dispatch(toggleProperties())}
+              sx={{
+                width: 30,
+                height: 30,
+                flexShrink: 0,
+                borderRadius: cssVar('radius-md'),
+                color: cssVar('ink-3'),
+                '&:hover': {bgcolor: cssVar('hover'), color: cssVar('ink')},
+                '&.Mui-focusVisible': {outline: `2px solid ${cssVar('accent')}`, outlineOffset: 1},
+              }}
+            >
+              <Icon name="chevron-right" size={16} />
+            </ButtonBase>
           </Tooltip>
           {isAiAgentEnabled ? (
-            <Tabs
+            <Segmented
+              role="tablist"
+              ariaLabel="Right panel"
               value={tab}
-              onChange={(_, value: RightPanelTab) => dispatch(setRightPanelTab(value))}
-              variant="fullWidth"
-              aria-label="Right panel"
-              sx={{flexGrow: 1, minHeight: 48}}
-            >
-              <Tab
-                value="properties"
-                label="Properties"
-                icon={<TuneIcon sx={{fontSize: 18}} />}
-                iconPosition="start"
-                disabled={isAiBusy}
-                sx={{minHeight: 48, textTransform: 'none', fontSize: 14}}
-              />
-              <Tab
-                value="assistant"
-                label="Assistant"
-                icon={<AutoAwesomeIcon sx={{fontSize: 18}} />}
-                iconPosition="start"
-                sx={{minHeight: 48, textTransform: 'none', fontSize: 14}}
-              />
-            </Tabs>
+              onChange={(value: RightPanelTab) => dispatch(setRightPanelTab(value))}
+              options={[
+                {value: 'properties', label: 'Properties', icon: <Icon name="sliders" size={14} />, disabled: isAiBusy},
+                {value: 'assistant', label: 'Assistant', icon: <Icon name="sparkle" size={14} />},
+              ]}
+            />
           ) : (
-            <Typography variant="subtitle1" sx={{lineHeight: '48px'}}>Properties</Typography>
+            <Box component="h2" sx={{m: 0, pl: 0.5, font: `600 14px ${cssVar('font-sans')}`, color: cssVar('ink')}}>
+              Properties
+            </Box>
           )}
         </Box>
-        <Box sx={{flexGrow: 1, minHeight: 0}}>
-          {isOpen && tab === 'properties' && <PropertiesTable />}
+        <Box sx={{flexGrow: 1, minHeight: 0, display: 'flex', flexDirection: 'column'}}>
+          {isOpen && tab === 'properties' && <PropertiesPanel />}
           {isAiAgentEnabled && (
             <Box sx={{height: '100%', display: tab === 'assistant' ? 'block' : 'none'}}>
               <ChatPanel />
@@ -615,135 +168,9 @@ export default function PropertiesSidebar() {
   );
 }
 
-function PropertiesTable() {
-  const updateSelected = useUpdateSelectedSprites()
-  const currentSprites = useSelector((state: State) => state.frames.currentSprites)
-  const currentSprite = currentSprites.length <= 0 ? null : currentSprites[0]
-
-  return (
-      <div style={{height: '100%', overflowY: 'auto'}}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Propety</TableCell>
-              <TableCell>Value</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {currentSprite ? (
-              <>
-                <TableRow>
-                  <TableCell colSpan={2}>
-                    <Typography align="center" variant="body2" style={{fontWeight: 'bold'}}>Display</Typography>
-                  </TableCell>
-                </TableRow>
-                <TableRow key="id">
-                  <TableCell>id</TableCell>
-                  <TableCell>
-                    <Input
-                      value={currentSprite?.id || ''}
-                      onChange={(e) => updateSelected({ id: e.target.value })}
-                    />
-                  </TableCell>
-                </TableRow>
-                <TableRow key="positionX">
-                  <TableCell>Position X</TableCell>
-                  <TableCell>
-                    <Input
-                      value={currentSprite?.position.x || ''}
-                      onChange={(e) => updateSelected({ positionX: e.target.value })}
-                    />
-                  </TableCell>
-                </TableRow>
-                <TableRow key="positionY">
-                  <TableCell>Position Y</TableCell>
-                  <TableCell>
-                    <Input
-                      value={currentSprite?.position.y || ''}
-                      onChange={(e) => updateSelected({ positionY: e.target.value })}
-                    />
-                  </TableCell>
-                </TableRow>
-                <TableRow key="zIndex">
-                  <TableCell>z-index</TableCell>
-                  <TableCell>
-                    <Input
-                      type="number"
-                      value={currentSprite?.zIndex || ''}
-                      onChange={(e) => updateSelected({ zIndex: e.target.value })}
-                    />
-                  </TableCell>
-                </TableRow>
-                {currentSprite && isTextSprite(currentSprite) && (
-                  <TextProperties currentSprite={currentSprite} />
-                )}
-                {currentSprite && isArrowSprite(currentSprite) && (
-                  <ArrowProperties currentSprite={currentSprite} />
-                )}
-                <TableRow>
-                  <TableCell colSpan={2}>
-                    <Typography align="center" variant="body2" style={{fontWeight: 'bold'}}>Animation</Typography>
-                  </TableCell>
-                </TableRow>
-                <TableRow key="duration">
-                  <TableCell>Duration</TableCell>
-                  <TableCell>
-                    <Input
-                      type="number"
-                      value={currentSprite?.duration || ''}
-                      onChange={(e) => updateSelected({ duration: parseInt(e.target.value) })}
-                    />
-                  </TableCell>
-                </TableRow>
-                <TableRow key="animationType">
-                  <TableCell>Animation Type</TableCell>
-                  <TableCell>
-                    <Select
-                      value={currentSprite?.animationType || ''}
-                      onChange={(e) => updateSelected({ animationType: e.target.value })}
-                      size="small"
-                    >
-                      <MenuItem value="LINEAR">Linear</MenuItem>
-                      <MenuItem value="CHAOTIC">Chaotic</MenuItem>
-                      <MenuItem value="CIRCULAR">Circular</MenuItem>
-                    </Select>
-                  </TableCell>
-                </TableRow>
-                {currentSprite?.animationType === 'CHAOTIC' && (
-                  <ChaoticAnimationProperties currentSprite={currentSprite} />
-                )}
-                {currentSprite?.animationType === 'CIRCULAR' && (<TableRow key="circleDirection">
-                  <TableCell>Circle Direction</TableCell>
-                  <TableCell>
-                    <Select
-                      value={currentSprite?.circleDirection || 1}
-                      onChange={(e) => updateSelected({ circleDirection: e.target.value })}
-                      size="small"
-                    >
-                      <MenuItem value={1}>Upwards</MenuItem>
-                      <MenuItem value={-1}>Downwards</MenuItem>
-                    </Select>
-                  </TableCell>
-                </TableRow>)}
-                {currentSprite?.animationType === 'CIRCULAR' && (<TableRow key="angle">
-                  <TableCell>Angle</TableCell>
-                  <TableCell>
-                    <Input
-                      type="number"
-                      value={currentSprite?.angle || ''}
-                      onChange={(e) => updateSelected({ angle: e.target.value })}
-                    />
-                  </TableCell>
-                </TableRow>)}
-              </>
-            ) : (
-              <>
-                <FrameProperties />
-                <CanvasProperties />
-              </>
-            )}
-          </TableBody>
-        </Table>
-      </div>
-  );
+// The Properties tab: the selection's properties, or the frame's and the
+// presentation's when nothing is selected.
+function PropertiesPanel() {
+  const selection = useSelection()
+  return selection.first ? <SelectionPanel selection={selection} /> : <NothingSelectedPanel />
 }
