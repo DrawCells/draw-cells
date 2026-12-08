@@ -3,8 +3,13 @@ import React from "react";
 export const rightDrawerWidth = 320;
 // The right sidebar widens on its Assistant tab so the chat has room to read.
 export const rightDrawerAssistantWidth = 380;
-export const bottomDrawerHeight = 240;
+// The frames strip along the bottom: open with thumbnails, or collapsed to a
+// rail of frame numbers.
+export const framesStripHeight = 148;
+export const framesRailHeight = 48;
 export const leftDrawerWidth = 300;
+// A collapsed side panel's rail (theme.spacing(6)).
+export const panelRailWidth = 48;
 
 export const OFFSET = 200;
 // Default canvas size, used by presentations that predate per-presentation
