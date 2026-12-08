@@ -1,5 +1,5 @@
 import { PayloadAction } from "@reduxjs/toolkit";
-import { Actions, LeftPanel, RightPanelTab } from "../actions";
+import { Actions, LeftPanel, RightPanelTab, SelectionTab } from "../actions";
 
 const initialState: SidebarsState = {
   isSpritesOpen: false,
@@ -7,6 +7,7 @@ const initialState: SidebarsState = {
   isFramesOpen: false,
   isPropertiesOpen: false,
   rightPanelTab: "properties",
+  selectionTab: "design",
   isAiBusy: false,
   backgrounds: {
     list: [],
@@ -28,6 +29,9 @@ export interface SidebarsState {
   // Whether the right sidebar is expanded, whichever tab it shows.
   isPropertiesOpen: boolean;
   rightPanelTab: RightPanelTab;
+  // Kept here rather than in the panel so the object toolbar can open it on
+  // Animate, and so it holds while the selection changes.
+  selectionTab: SelectionTab;
   // An AI turn is running; the editor is locked until it ends.
   isAiBusy: boolean;
   backgrounds: {
@@ -84,6 +88,12 @@ export const sidebars = (
         ...state,
         isPropertiesOpen: true,
         rightPanelTab: action.payload,
+      };
+    case Actions.SET_SELECTION_TAB:
+      return {
+        ...state,
+        selectionTab: action.payload.tab,
+        ...(action.payload.open ? { isPropertiesOpen: true, rightPanelTab: "properties" as const } : {}),
       };
     case Actions.SET_AI_BUSY:
       return {

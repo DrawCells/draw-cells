@@ -5,6 +5,7 @@ export const Actions = {
   TOGGLE_PROPERTIES: "TOGGLE_PROPERTIES",
   SET_RIGHT_PANEL_TAB: "SET_RIGHT_PANEL_TAB",
   OPEN_RIGHT_PANEL: "OPEN_RIGHT_PANEL",
+  SET_SELECTION_TAB: "SET_SELECTION_TAB",
   SET_AI_BUSY: "SET_AI_BUSY",
   LOAD_BACKGROUNDS: "LOAD_BACKGROUNDS",
   LOAD_SPRITES: "LOAD_SPRITES",
@@ -42,6 +43,17 @@ export const setRightPanelTab = (tab: RightPanelTab) => ({
 export const openRightPanel = (tab: RightPanelTab) => ({
   type: Actions.OPEN_RIGHT_PANEL,
   payload: tab,
+});
+
+// The selection's properties: Design or Animate.
+export type SelectionTab = "design" | "animate";
+
+// Switches the selection's properties to that tab. With `open`, also expands
+// the right sidebar on Properties (the object toolbar's name and Animate
+// buttons).
+export const setSelectionTab = (tab: SelectionTab, open = false) => ({
+  type: Actions.SET_SELECTION_TAB,
+  payload: { tab, open },
 });
 
 // True while an AI turn is editing the presentation. The editor locks while it

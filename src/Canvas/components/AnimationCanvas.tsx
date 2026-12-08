@@ -36,6 +36,7 @@ import { useSpriteEditing } from "../hooks/useSpriteEditing";
 import CanvasControls from "./CanvasControls";
 import CanvasSpriteNode from "./CanvasSpriteNode";
 import ContextMenu from "./ContextMenu";
+import ObjectToolbar, { ROTATE_ANCHOR_OFFSET } from "./ObjectToolbar";
 import { CustomDragLayer } from "./CustomDragLayer";
 
 export default function AnimationCanvasContainer() {
@@ -397,11 +398,18 @@ function AnimationCanvas() {
                         }}
                         anchorDragBoundFunc={snapping.snapAnchor}
                         onTransformEnd={editing.onTransformEnd}
+                        // The rotate handle hangs below the selection, leaving
+                        // the space above it to the object toolbar.
+                        rotateAnchorAngle={180}
+                        rotateAnchorOffset={ROTATE_ANCHOR_OFFSET}
                       />
                     )}
                   </Layer>
                 </Stage>
               </React.Suspense>
+              )}
+              {viewport.stageReady && (
+                <ObjectToolbar shapeRefs={editing.shapeRefs} trRef={editing.trRef} />
               )}
             </div>
           </div>

@@ -33,6 +33,7 @@ export const Actions = {
   REMOVE_SPRITES_BY_IDS_FROM_ALL_FRAMES:
     "REMOVE_SPRITES_BY_IDS_FROM_ALL_FRAMES",
   COPY_SPRITES_INTO_FRAME: "COPY_SPRITES_INTO_FRAME",
+  DUPLICATE_SPRITES_BY_IDS: "DUPLICATE_SPRITES_BY_IDS",
   ADD_CURRENT_SPRITE: "ADD_CURRENT_SPRITE",
   REMOVE_ALL_CURRENT_SPRITES: "REMOVE_ALL_CURRENT_SPRITES",
   UPDATE_PRESENTATION_TITLE: "UPDATE_PRESENTATION_TITLE",
@@ -111,6 +112,14 @@ export const copySpritesIntoFrame = (
 ) => ({
   type: Actions.COPY_SPRITES_INTO_FRAME,
   payload: { ids, frameId },
+});
+
+// Copies the named sprites within the current frame, offset down and to the
+// right, and selects the copies. Unlike copySpritesIntoFrame, the copies get
+// new ids: they are new objects, not the same object in another frame.
+export const duplicateSpritesByIds = (ids: SpriteId[]) => ({
+  type: Actions.DUPLICATE_SPRITES_BY_IDS,
+  payload: { ids },
 });
 
 export const addFrame = (frame: Frame, afterId?: number | string | null) => ({
