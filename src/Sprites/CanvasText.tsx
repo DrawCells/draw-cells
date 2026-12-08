@@ -2,14 +2,16 @@
 
 import React from "react";
 import { Text } from "react-konva";
-import { useStore } from "react-redux";
+import { useDispatch, useSelector, useStore } from "react-redux";
+import { editTextOnCanvas } from "../Canvas/actions";
 
 // A text box rendered as a Konva Text node. Double-clicking overlays a native
 // <textarea> positioned over the node so the user can edit it in place.
 //
 // Editing is driven imperatively from the dblclick handler (rather than from a
 // useEffect) so React Strict Mode's double-invoked effects can't tear down the
-// textarea mid-edit.
+// textarea mid-edit. The Text tool opens it too, through `textToEdit` in the
+// canvas state; that effect only starts an edit and never tears one down.
 const CanvasText = React.forwardRef(
   (
     {
@@ -32,6 +34,12 @@ const CanvasText = React.forwardRef(
     const editingRef = React.useRef(false);
     const [isEditing, setIsEditing] = React.useState(false);
     const store = useStore<any>();
+    const dispatch = useDispatch();
+    const editRequested = useSelector(
+      (state: any) =>
+        state.canvas.textToEdit != null &&
+        state.canvas.textToEdit.toString() === spriteId?.toString(),
+    );
 
     // Forward the Konva node to both our internal ref and the parent's ref
     // (the parent attaches it to the Transformer).
@@ -140,6 +148,14 @@ const CanvasText = React.forwardRef(
       textarea.addEventListener("input", autoResize);
       textarea.addEventListener("blur", onBlur);
     };
+
+    React.useEffect(() => {
+      if (!editRequested) return;
+      dispatch(editTextOnCanvas(null));
+      startEditing();
+      // startEditing reads everything it needs when it runs, so it isn't a
+      // dependency.
+    }, [editRequested, dispatch]);
 
     return (
       <Text

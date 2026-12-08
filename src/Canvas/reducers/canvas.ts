@@ -3,6 +3,7 @@ import { Actions as FramesActions } from '../../Frames/actions'
 import { DEFAULT_CANVAS_HEIGHT, DEFAULT_CANVAS_WIDTH } from '../../constants'
 import { DEFAULT_GRID_SIZE } from '../grid'
 import { clampScale } from '../viewport'
+import type { CanvasTool } from '../tools'
 
 const initialState: CanvasState = {
   scale: 1,
@@ -12,6 +13,8 @@ const initialState: CanvasState = {
   gridSize: DEFAULT_GRID_SIZE,
   gridSnap: true,
   loadedPresentationId: null,
+  activeTool: 'select',
+  textToEdit: null,
 }
 
 interface Action {
@@ -33,6 +36,11 @@ export interface CanvasState {
   // The presentation whose load last landed in the store. Until it equals the
   // open presentation's id, the frames may still be another one's.
   loadedPresentationId: string | null
+  // The tool picked in the canvas tool bar. Not saved or undoable.
+  activeTool: CanvasTool
+  // A text box whose in-place editor should open, set when the Text tool
+  // places one; CanvasText opens it and clears this.
+  textToEdit: number | string | null
 }
 
 export const canvas = (state: CanvasState = initialState, action: Action): CanvasState => {
@@ -55,6 +63,18 @@ export const canvas = (state: CanvasState = initialState, action: Action): Canva
       return {
         ...state,
         scale: clampScale(payload.scale),
+      }
+    }
+    case Actions.SET_ACTIVE_TOOL: {
+      return {
+        ...state,
+        activeTool: payload.tool,
+      }
+    }
+    case Actions.EDIT_TEXT_ON_CANVAS: {
+      return {
+        ...state,
+        textToEdit: payload.spriteId,
       }
     }
     case Actions.SET_GRID_SNAP: {

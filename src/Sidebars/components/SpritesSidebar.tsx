@@ -1,13 +1,8 @@
 "use client";
 
-import { Box, IconButton, Tooltip, useTheme } from "@mui/material";
+import { Box, useTheme } from "@mui/material";
 import CategoryIcon from "@mui/icons-material/Category";
 import WallpaperIcon from "@mui/icons-material/Wallpaper";
-import TextFieldsIcon from "@mui/icons-material/TextFields";
-import ArrowRightAltIcon from "@mui/icons-material/ArrowRightAlt";
-import { ReactElement, useEffect } from "react";
-import { useDrag } from "react-dnd";
-import { getEmptyImage } from "react-dnd-html5-backend";
 import { useDispatch, useSelector } from "react-redux";
 import { leftDrawerWidth } from "../../constants";
 import State from "../../stateInterface";
@@ -15,39 +10,6 @@ import { LeftPanel, setLeftPanel } from "../actions";
 import RailButton from "./RailButton";
 import SpritesSection from "./SpritesSection";
 import BackgroundsSection from "./BackgroundsSection";
-
-// A tab whose icon is itself draggable onto the canvas (no panel).
-function DraggableTab({
-  title,
-  icon,
-  dragType,
-}: {
-  title: string;
-  icon: ReactElement;
-  dragType: string;
-}) {
-  const [{ isDragging }, drag, preview] = useDrag(() => ({
-    type: "SPRITE",
-    item: { type: dragType },
-    collect: (monitor) => ({ isDragging: !!monitor.isDragging() }),
-  }));
-
-  useEffect(() => {
-    preview(getEmptyImage(), { captureDraggingState: true });
-  }, [preview]);
-
-  return (
-    <Tooltip title={`${title} (drag onto canvas)`} placement="right">
-      <IconButton
-        ref={drag as any}
-        sx={{ borderRadius: 1.5, color: "text.secondary", cursor: "grab" }}
-        style={{ opacity: isDragging ? 0.5 : 1 }}
-      >
-        {icon}
-      </IconButton>
-    </Tooltip>
-  );
-}
 
 export default function SpritesSidebar() {
   const dispatch = useDispatch();
@@ -86,16 +48,6 @@ export default function SpritesSidebar() {
           icon={<CategoryIcon />}
           active={activeLeftPanel === "sprites"}
           onClick={() => dispatch(setLeftPanel("sprites" as LeftPanel))}
-        />
-        <DraggableTab
-          title="Text"
-          icon={<TextFieldsIcon />}
-          dragType="SIDEBAR_TEXT"
-        />
-        <DraggableTab
-          title="Arrow"
-          icon={<ArrowRightAltIcon />}
-          dragType="SIDEBAR_ARROW"
         />
         <RailButton
           title="Backgrounds"
