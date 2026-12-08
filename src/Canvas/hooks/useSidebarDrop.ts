@@ -1,12 +1,21 @@
 import { RefObject } from "react";
 import { useDrop, XYCoord } from "react-dnd";
-import { useDispatch } from "react-redux";
-import { addSprite } from "../../Frames/actions";
+import { useDispatch, useStore } from "react-redux";
+import { addSprite, setCurrentFrameBackground } from "../../Frames/actions";
+import { frameBackground, imageBackground } from "../../Frames/background";
+import {
+  BACKGROUND_DRAG_TYPE,
+  BackgroundDragItem,
+} from "../../Sidebars/components/BackgroundTile";
+import State from "../../stateInterface";
 
-// Creates a sprite where an illustration from the sprites sidebar is
-// dropped on the canvas. Attach the returned connector to the drop area.
+// Handles what the left panel drops on the canvas: an illustration becomes a
+// sprite under the pointer, and a background becomes the current frame's.
+// Attach `drop` to the drop area; `backgroundDrag` says whether a background
+// is being dragged (`active`) and is over the canvas (`over`).
 export function useSidebarDrop(stageRef: RefObject<any>) {
   const dispatch = useDispatch();
+  const store = useStore<State>();
 
   function createSprite(pos: XYCoord, backgroundUrl: string, ratio: number) {
     // ratio = naturalWidth / naturalHeight. Pin the shorter side to a base
@@ -36,9 +45,19 @@ export function useSidebarDrop(stageRef: RefObject<any>) {
     return stage.getRelativePointerPosition();
   }
 
-  const [, drop] = useDrop({
-    accept: "SPRITE",
+  const [backgroundDrag, drop] = useDrop({
+    accept: ["SPRITE", BACKGROUND_DRAG_TYPE],
+    collect: (monitor) => {
+      const active = monitor.getItemType() === BACKGROUND_DRAG_TYPE;
+      return { active, over: active && monitor.isOver() };
+    },
     drop: (item: any, monitor) => {
+      if (monitor.getItemType() === BACKGROUND_DRAG_TYPE) {
+        const current = frameBackground(store.getState().frames.currentFrame);
+        const { path } = item as BackgroundDragItem;
+        dispatch(setCurrentFrameBackground(imageBackground(path, current)));
+        return;
+      }
       const pos = pointerToCanvas(monitor);
       if (!pos) return;
       if (item.type === "SIDEBAR_SPRITE") {
@@ -47,5 +66,5 @@ export function useSidebarDrop(stageRef: RefObject<any>) {
     },
   });
 
-  return drop;
+  return { drop, backgroundDrag };
 }

@@ -207,6 +207,8 @@ export function projectPresentation(
     if (index === currentIndex) header.push("(current)");
     if (frame.backgroundUrl) {
       header.push(`bg="${labelFromUrl(frame.backgroundUrl)}"`);
+    } else if (frame.backgroundColor) {
+      header.push(`bg=${frame.backgroundColor}`);
     }
     lines.push(header.join(" "));
 

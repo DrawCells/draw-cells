@@ -1,6 +1,7 @@
 import { RefObject, useCallback, useEffect, useRef } from "react";
 import { useDispatch } from "react-redux";
 import { setFramePreview } from "../../Frames/actions";
+import { frameBackground } from "../../Frames/background";
 import { Frame } from "../../Frames/reducers/frames";
 import { CanvasSize, renderFrameThumbnail } from "../../helpers";
 
@@ -57,7 +58,7 @@ export function useMissingThumbnails(
         const dataUrl = await renderFrameThumbnail(
           frame.sprites,
           latest.current.size,
-          frame.backgroundUrl,
+          frameBackground(frame),
         );
         if (gen !== generation.current) break;
         queue.current.delete(id);

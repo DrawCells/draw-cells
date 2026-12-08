@@ -1,7 +1,7 @@
 "use client";
 
-import { Box, Slider } from "@mui/material";
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { Box } from "@mui/material";
+import { ReactNode, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { bringSpritesToFront, sendSpritesToBack } from "../../../Frames/actions";
 import {
@@ -19,7 +19,7 @@ import { SelectionTab, setSelectionTab } from "../../actions";
 import State from "../../../stateInterface";
 import Icon from "../../../ui/Icon";
 import { cssVar } from "../../../ui/tokens";
-import { ColorField, Field, OptionTile, Row, Section, Segmented, SelectField, ToolButton } from "./controls";
+import { ColorField, Field, OptionTile, Row, Section, Segmented, SelectField, SliderRow, ToolButton } from "./controls";
 import { kindLabel, useSelectionTitle } from "./selectionTitle";
 import VariantSection from "./VariantSection";
 import { Selection } from "./useSelection";
@@ -427,62 +427,6 @@ function NextFrameNote({ sprite }: { sprite: Sprite }) {
       </Box>
       <Box component="p" sx={{ m: 0, font: `500 12px/1.45 ${cssVar("font-sans")}`, color: cssVar("ink-2") }}>
         {text}
-      </Box>
-    </Box>
-  );
-}
-
-// A labelled slider that previews while dragging and commits once on release,
-// so a drag is one undo step.
-function SliderRow({
-  label,
-  ariaLabel,
-  value,
-  min,
-  max,
-  step,
-  format,
-  onCommit,
-}: {
-  label: string;
-  ariaLabel: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  format: (value: number) => string;
-  onCommit: (value: number) => void;
-}) {
-  const [draft, setDraft] = useState(value);
-  const dragging = useRef(false);
-  useEffect(() => {
-    if (!dragging.current) setDraft(value);
-  }, [value]);
-
-  return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: "10px" }}>
-      <Box component="span" sx={{ width: 64, flexShrink: 0, font: `500 12px ${cssVar("font-sans")}`, color: cssVar("ink-3") }}>
-        {label}
-      </Box>
-      <Slider
-        size="small"
-        aria-label={ariaLabel}
-        value={draft}
-        min={min}
-        max={max}
-        step={step}
-        onChange={(_, v) => {
-          dragging.current = true;
-          setDraft(v as number);
-        }}
-        onChangeCommitted={(_, v) => {
-          dragging.current = false;
-          if (v !== value) onCommit(v as number);
-        }}
-        sx={{ color: cssVar("accent"), flex: 1 }}
-      />
-      <Box component="span" sx={{ width: 44, flexShrink: 0, textAlign: "right", font: `500 12px ${cssVar("font-sans")}`, color: cssVar("ink-3") }}>
-        {format(draft)}
       </Box>
     </Box>
   );

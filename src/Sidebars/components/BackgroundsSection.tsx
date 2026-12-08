@@ -1,158 +1,80 @@
-import { Box, Button, CircularProgress, Typography } from "@mui/material";
-import InfiniteScroll from "react-infinite-scroll-component";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import State from "../../stateInterface";
+"use client";
+
+import { Box, Button } from "@mui/material";
+import { useRef } from "react";
+import { useDispatch, useSelector, useStore } from "react-redux";
 import { setCurrentFrameBackground } from "../../Frames/actions";
-import { loadBackgrounds } from "../actions";
+import { frameBackground, imageBackground } from "../../Frames/background";
+import { useCurrentFrameBackground } from "../../Frames/useCurrentFrameBackground";
+import State from "../../stateInterface";
+import { cssVar } from "../../ui/tokens";
+import { useBackgroundLibrary, useFillLibrary } from "../useBackgroundLibrary";
+import BackgroundTile, { BackgroundTileSkeleton } from "./BackgroundTile";
 
-const SCROLL_ID = "backgrounds-scroll";
-
-// Tiles use the viewport's aspect ratio (backgrounds are stretched to fill it),
-// so each tile previews the result and has a fixed height before its image loads.
-const tileSx = (selected: boolean, aspectRatio: string) => ({
-  width: "100%",
-  aspectRatio,
-  borderRadius: 1,
-  overflow: "hidden",
-  cursor: "pointer",
-  outline: "2px solid",
-  outlineColor: selected ? "primary.main" : "transparent",
-  outlineOffset: 2,
-});
-
+// The left panel's backgrounds library. Click a background to use it on the
+// current frame, or drag it onto the canvas.
 function BackgroundsSection({ active }: { active: boolean }) {
   const dispatch = useDispatch();
-  const backgrounds = useSelector((state: State) => state.sidebars.backgrounds);
-  const canvasWidth = useSelector((state: State) => state.canvas.width);
-  const canvasHeight = useSelector((state: State) => state.canvas.height);
-  const aspectRatio = `${canvasWidth} / ${canvasHeight}`;
-  const currentBackground = useSelector(
-    (state: State) => state.frames.currentFrame.backgroundUrl,
-  );
+  const store = useStore<State>();
+  const library = useBackgroundLibrary();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useFillLibrary(library, scrollRef, active);
 
-  const inFlightRef = useRef(false);
-  const [error, setError] = useState(false);
+  const background = useCurrentFrameBackground();
+  const frameNo = useSelector((state: State) => {
+    const i = state.frames.frames.findIndex((f) => f.id === state.frames.currentFrame.id);
+    return i + 1;
+  });
 
-  const loadMore = useCallback(async () => {
-    if (inFlightRef.current || backgrounds.hasEnded) return;
-    inFlightRef.current = true;
-    setError(false);
-    try {
-      const params = new URLSearchParams({
-        prefix: "backgrounds/",
-        maxResults: "20",
-      });
-      if (backgrounds.nextPageToken) {
-        params.set("pageToken", backgrounds.nextPageToken);
-      }
-
-      const res = await fetch(`/api/storage?${params}`);
-      if (!res.ok) throw new Error(`Listing backgrounds failed: ${res.status}`);
-      const data = await res.json();
-
-      dispatch(
-        loadBackgrounds({
-          backgrounds: data.files || [],
-          nextPageToken: data.nextPageToken ?? null,
-        }),
-      );
-    } catch (err) {
-      console.error(err);
-      setError(true);
-    } finally {
-      inFlightRef.current = false;
-    }
-  }, [dispatch, backgrounds.hasEnded, backgrounds.nextPageToken]);
-
-  // InfiniteScroll only asks for more on scroll, so load while the panel is
-  // open and the list is too short to scroll: the first page, plus more on tall
-  // screens. A remounted sidebar resumes from the stored page token.
-  useEffect(() => {
-    if (!active || error || backgrounds.hasEnded) return;
-    const el = document.getElementById(SCROLL_ID);
-    if (el && el.scrollHeight <= el.clientHeight) loadMore();
-  }, [active, error, backgrounds.hasEnded, backgrounds.list.length, loadMore]);
-
-  const handleFrameBackground = (path: string | undefined) => {
-    dispatch(setCurrentFrameBackground(path));
+  const pick = (path: string) => {
+    const current = frameBackground(store.getState().frames.currentFrame);
+    dispatch(setCurrentFrameBackground(imageBackground(path, current)));
   };
 
   return (
-    <Box id={SCROLL_ID} sx={{ height: "100%", overflowY: "auto" }}>
-      <Typography variant="subtitle2" sx={{ px: 2, pt: 1.5, pb: 1 }}>
-        Background Images
-      </Typography>
-      <InfiniteScroll
-        dataLength={backgrounds.list.length}
-        next={loadMore}
-        hasMore={!backgrounds.hasEnded && !error}
-        loader={
-          <Box sx={{ display: "flex", justifyContent: "center", py: 2 }}>
-            <CircularProgress size={24} />
-          </Box>
-        }
-        scrollableTarget={SCROLL_ID}
-      >
+    <Box
+      ref={scrollRef}
+      onScroll={library.onScroll}
+      sx={{ height: "100%", overflowY: "auto", p: "12px 12px 24px", boxSizing: "border-box" }}
+    >
+      <Box component="h2" sx={{ m: "2px 2px 6px", font: `600 13px ${cssVar("font-sans")}`, color: cssVar("ink") }}>
+        Backgrounds
+      </Box>
+      <Box component="p" sx={{ m: "0 2px 10px", font: `500 12px/1.45 ${cssVar("font-sans")}`, color: cssVar("ink-3") }}>
+        Drag a background onto the slide, or click one to use it on frame {frameNo}.
+      </Box>
+      <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1 }}>
+        {library.list.map((bg) => (
+          <BackgroundTile
+            key={bg.path}
+            background={bg}
+            current={background.url === bg.path}
+            onPick={() => pick(bg.path)}
+            draggable
+          />
+        ))}
+        {library.hasMore && (
+          <>
+            <BackgroundTileSkeleton />
+            <BackgroundTileSkeleton />
+          </>
+        )}
+      </Box>
+      {library.hasMore && (
         <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr",
-            gap: 2,
-            px: 2,
-            py: 1,
-          }}
+          component="p"
+          aria-live="polite"
+          sx={{ m: "10px 0 0", textAlign: "center", font: `500 11px ${cssVar("font-sans")}`, color: cssVar("muted") }}
         >
-          <Box
-            onClick={() => handleFrameBackground(undefined)}
-            sx={{
-              ...tileSx(!currentBackground, aspectRatio),
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              border: "1px dashed",
-              borderColor: "divider",
-              bgcolor: "#fff",
-            }}
-          >
-            <Typography variant="caption" color="text.secondary">
-              None
-            </Typography>
-          </Box>
-          {backgrounds.list.map((bg: any) => (
-            <Box
-              key={bg.path}
-              onClick={() => handleFrameBackground(bg.path)}
-              sx={tileSx(currentBackground === bg.path, aspectRatio)}
-            >
-              <img
-                src={bg.thumbUrl || bg.url}
-                alt={bg.path}
-                loading="lazy"
-                decoding="async"
-                // No thumbnail generated yet: fall back to the full image.
-                onError={(e) => {
-                  if (e.currentTarget.src !== bg.url) {
-                    e.currentTarget.src = bg.url;
-                  }
-                }}
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "fill",
-                  display: "block",
-                }}
-              />
-            </Box>
-          ))}
+          Loading more…
         </Box>
-      </InfiniteScroll>
-      {error && (
+      )}
+      {library.error && (
         <Box sx={{ textAlign: "center", py: 2 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          <Box component="p" sx={{ m: "0 0 8px", font: `500 12px ${cssVar("font-sans")}`, color: cssVar("ink-3") }}>
             Couldn&apos;t load backgrounds.
-          </Typography>
-          <Button size="small" variant="outlined" onClick={loadMore}>
+          </Box>
+          <Button size="small" variant="outlined" onClick={library.loadMore}>
             Retry
           </Button>
         </Box>

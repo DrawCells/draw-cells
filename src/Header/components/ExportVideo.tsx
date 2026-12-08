@@ -8,6 +8,7 @@ import ExportProgressDialog, {
 } from "./ExportProgressDialog";
 import { useSelector } from "react-redux";
 import State from "../../stateInterface";
+import { FrameBackground, frameBackground } from "../../Frames/background";
 import { Sprite } from "../../Frames/reducers/frames";
 import { sampleFrames, transitionSeconds } from "../../Animation/sample";
 import Konva from "konva";
@@ -40,7 +41,7 @@ interface PresignedItem {
 interface FrameSpec {
   filename: string;
   sprites: Sprite[];
-  backgroundUrl?: string;
+  background: FrameBackground;
 }
 
 // Runs `worker` over `items` with at most `concurrency` in flight at a time,
@@ -148,13 +149,13 @@ export default function ExportVideo({
   const renderSprites = async (
     stage: Konva.Stage,
     sprites: Sprite[],
-    backgroundUrl?: string,
+    background: FrameBackground,
   ) => {
     stage.destroyChildren();
     const layer = new Konva.Layer();
     stage.add(layer);
 
-    await addBackgroundToLayer(layer, canvasSize, backgroundUrl);
+    await addBackgroundToLayer(layer, canvasSize, background);
     await addSpritesToLayer(layer, sprites);
 
     stage.draw();
@@ -187,7 +188,7 @@ export default function ExportVideo({
         frameSpecs.push({
           filename,
           sprites: sampleFrames(earlier, later, i / FPS),
-          backgroundUrl: frames[frameIdx].backgroundUrl,
+          background: frameBackground(frames[frameIdx]),
         });
       }
     }
@@ -202,7 +203,7 @@ export default function ExportVideo({
           i,
         ).padStart(4, "0")}.png`,
         sprites: frames[lastIdx].sprites,
-        backgroundUrl: frames[lastIdx].backgroundUrl,
+        background: frameBackground(frames[lastIdx]),
       });
     }
 
@@ -219,7 +220,7 @@ export default function ExportVideo({
         const blobs: Blob[] = [];
         for (const spec of chunk) {
           blobs.push(
-            await renderSprites(stage, spec.sprites, spec.backgroundUrl),
+            await renderSprites(stage, spec.sprites, spec.background),
           );
         }
 
@@ -304,7 +305,7 @@ export default function ExportVideo({
       const dataUrl = await renderFrameToDataUrl(
         currentFrame.sprites,
         canvasSize,
-        currentFrame.backgroundUrl,
+        frameBackground(currentFrame),
       );
       const link = document.createElement("a");
       link.href = dataUrl;
@@ -324,7 +325,7 @@ export default function ExportVideo({
       const dataUrl = await renderFrameToDataUrl(
         currentFrame.sprites,
         canvasSize,
-        currentFrame.backgroundUrl,
+        frameBackground(currentFrame),
       );
       const pdf = new jsPDF({
         orientation:

@@ -21,6 +21,7 @@ import {
   isTextSprite,
   Sprite,
 } from "../Frames/reducers/frames";
+import { frameBackground, imageBackground, noBackground } from "../Frames/background";
 import { addSpriteAndGetId, StoreLike } from "./dispatch";
 import {
   resolveFrameHandle,
@@ -862,7 +863,7 @@ async function setFrameBackgroundTool(
 ): Promise<ToolOutcome> {
   const path = (input?.path ?? "").trim();
   if (!path) {
-    store.dispatch(setCurrentFrameBackground(""));
+    store.dispatch(setCurrentFrameBackground(noBackground()));
     return { content: "Cleared the current frame's background." };
   }
   // As with sprites, a bad path does not error on its own — the frame just
@@ -873,7 +874,8 @@ async function setFrameBackgroundTool(
       isError: true,
     };
   }
-  store.dispatch(setCurrentFrameBackground(path));
+  const current = frameBackground(store.getState().frames.currentFrame);
+  store.dispatch(setCurrentFrameBackground(imageBackground(path, current)));
   return { content: `Set the current frame's background to "${path}".` };
 }
 

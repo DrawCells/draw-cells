@@ -1,3 +1,4 @@
+import { backgroundFields, frameBackground, withBackground } from "../../../Frames/background";
 import { Frame, getFrameLabel } from "../../../Frames/reducers/frames";
 
 // A frame's name, when it has one of its own rather than "Frame N".
@@ -19,12 +20,11 @@ export function formatSeconds(seconds: number): string {
 
 // A new frame to add after `frame`, with the same layout. Its sprites keep
 // their ids, so they animate from one frame into the other. The reducer
-// assigns the frame's id and clears its title.
-export const duplicateOf = (frame: Frame): Frame => ({
-  id: "",
-  title: "",
-  sprites: structuredClone(frame.sprites),
-  backgroundUrl: frame.backgroundUrl,
-});
+// assigns the frame's id and clears its title. The background comes along.
+export const duplicateOf = (frame: Frame): Frame =>
+  withBackground<Frame>(
+    { id: "", title: "", sprites: structuredClone(frame.sprites) },
+    backgroundFields(frameBackground(frame)),
+  );
 
 export const blankFrame = (): Frame => ({ id: "", title: "", sprites: [] });

@@ -1,4 +1,5 @@
 import Konva from "konva";
+import { backdropShapes, FrameBackground } from "./Frames/background";
 import { isArrowSprite, isTextSprite, Sprite } from "./Frames/reducers/frames";
 
 // Generates a globally-unique, opaque id for sprites and frames. Using a UUID
@@ -142,18 +143,16 @@ export async function addSpritesToLayer(
   }
 }
 
-// Adds the frame's backdrop to the layer: white, with the frame's background
-// image (if any) stretched over the viewport, matching the editing canvas.
+// Adds the frame's background to the layer, drawn as the editing canvas
+// draws it (see backdropShapes).
 export async function addBackgroundToLayer(
   layer: Konva.Layer,
   size: CanvasSize,
-  backgroundUrl?: string,
+  background: FrameBackground = {},
 ): Promise<void> {
-  const { width, height } = size;
-  layer.add(new Konva.Rect({ x: 0, y: 0, width, height, fill: "white" }));
-  const img = await loadSpriteImage(backgroundUrl || "");
-  if (img) {
-    layer.add(new Konva.Image({ x: 0, y: 0, image: img, width, height }));
+  const img = background.url ? await loadSpriteImage(background.url) : null;
+  for (const shape of backdropShapes(background, img, size)) {
+    layer.add(shape.kind === "Image" ? new Konva.Image(shape.attrs as any) : new Konva.Rect(shape.attrs));
   }
 }
 
@@ -167,7 +166,7 @@ export interface CanvasSize {
 async function withFrameStage<T>(
   sprites: Sprite[],
   size: CanvasSize,
-  backgroundUrl: string | undefined,
+  background: FrameBackground | undefined,
   output: (stage: Konva.Stage) => T,
 ): Promise<T> {
   const container = document.createElement("div");
@@ -179,7 +178,7 @@ async function withFrameStage<T>(
   try {
     const layer = new Konva.Layer();
     stage.add(layer);
-    await addBackgroundToLayer(layer, size, backgroundUrl);
+    await addBackgroundToLayer(layer, size, background);
     await addSpritesToLayer(layer, sprites);
     stage.draw();
     return output(stage);
@@ -193,9 +192,9 @@ async function withFrameStage<T>(
 export async function renderFrameToDataUrl(
   sprites: Sprite[],
   size: CanvasSize,
-  backgroundUrl?: string,
+  background?: FrameBackground,
 ): Promise<string> {
-  return withFrameStage(sprites, size, backgroundUrl, (stage) =>
+  return withFrameStage(sprites, size, background, (stage) =>
     stage.toDataURL({ pixelRatio: 2 }),
   );
 }
@@ -209,9 +208,9 @@ export const THUMBNAIL_WIDTH = 800;
 export function renderFrameThumbnail(
   sprites: Sprite[],
   size: CanvasSize,
-  backgroundUrl?: string,
+  background?: FrameBackground,
 ): Promise<string> {
-  return withFrameStage(sprites, size, backgroundUrl, (stage) =>
+  return withFrameStage(sprites, size, background, (stage) =>
     renderScaled(stage, size, THUMBNAIL_WIDTH, "image/png"),
   );
 }
@@ -227,9 +226,9 @@ const PRESENTATION_PREVIEW_QUALITY = 0.85;
 export function renderPresentationPreview(
   sprites: Sprite[],
   size: CanvasSize,
-  backgroundUrl?: string,
+  background?: FrameBackground,
 ): Promise<string> {
-  return withFrameStage(sprites, size, backgroundUrl, (stage) =>
+  return withFrameStage(sprites, size, background, (stage) =>
     renderScaled(
       stage,
       size,

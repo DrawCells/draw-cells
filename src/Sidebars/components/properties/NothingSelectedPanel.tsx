@@ -12,6 +12,7 @@ import { resizePresentationCanvas } from "../../../Header/actions";
 import State from "../../../stateInterface";
 import Icon from "../../../ui/Icon";
 import { cssVar } from "../../../ui/tokens";
+import BackgroundPicker from "./BackgroundPicker";
 import { Field, Hint, OptionTile, Row, Section } from "./controls";
 
 // With nothing selected the panel edits the current frame and the presentation.
@@ -65,8 +66,8 @@ export default function NothingSelectedPanel() {
   );
 }
 
-// The current frame's title. Clearing it removes the custom title and the
-// frame falls back to "Frame N".
+// The current frame's title and background. Clearing the title removes the
+// custom one and the frame falls back to "Frame N".
 function FrameSection() {
   const dispatch = useDispatch();
   const currentFrame = useSelector((state: State) => state.frames.currentFrame);
@@ -87,6 +88,7 @@ function FrameSection() {
           }}
         />
       </Row>
+      <BackgroundPicker />
     </Section>
   );
 }

@@ -708,7 +708,7 @@ describe("backgrounds", () => {
 
     const cleared = await run(store, "set_frame_background", { path: "" });
     assert.match(cleared.content, /Cleared/);
-    assert.equal(current(store).backgroundUrl, "");
+    assert.equal(current(store).backgroundUrl, undefined);
   });
 });
 

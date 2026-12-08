@@ -1,4 +1,5 @@
 import { RefObject, useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { frameBackground } from "../../Frames/background";
 import { Frame } from "../../Frames/reducers/frames";
 import { CanvasSize, renderPresentationPreview } from "../../helpers";
 import {
@@ -111,7 +112,7 @@ export function useAutosave(
           const image = await renderPresentationPreview(
             job.first.frame.sprites,
             job.size,
-            job.first.frame.backgroundUrl,
+            frameBackground(job.first.frame),
           );
           const res = await fetch(
             `/api/presentations/${job.presentationId}/preview`,

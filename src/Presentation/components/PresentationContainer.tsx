@@ -1,8 +1,8 @@
 "use client";
 
 import { Button } from "@mui/material";
-import React, { useEffect, useState } from "react";
-import { Image as KonvaImage, Layer, Stage } from "react-konva";
+import React, { useEffect, useMemo } from "react";
+import { Layer, Stage } from "react-konva";
 import { useDispatch, useSelector } from "react-redux";
 import {
   loadInitialData,
@@ -12,7 +12,8 @@ import {
 import { sampleFrames, transitionSeconds } from "../../Animation/sample";
 import { useTransitionClock } from "../../Animation/useTransitionClock";
 import AnimationSprite from "../../Sprites/AnimationSprite";
-import { loadSpriteImage } from "../../helpers";
+import FrameBackdrop from "../../Canvas/components/FrameBackdrop";
+import { frameBackground } from "../../Frames/background";
 import State from "../../stateInterface";
 
 const PresentationContainer = ({
@@ -57,17 +58,7 @@ const PresentationContainer = ({
 
   const dispatch = useDispatch();
 
-  const [backgroundImage, setBackgroundImage] =
-    useState<HTMLImageElement | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    loadSpriteImage(currentFrame.backgroundUrl || "").then((img) => {
-      if (!cancelled) setBackgroundImage(img);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [currentFrame.backgroundUrl]);
+  const background = useMemo(() => frameBackground(currentFrame), [currentFrame]);
 
   useEffect(() => {
     if (!presentationId) {
@@ -109,14 +100,7 @@ const PresentationContainer = ({
           }}
         >
           <Layer>
-            {backgroundImage && (
-              <KonvaImage
-                image={backgroundImage}
-                width={canvasWidth}
-                height={canvasHeight}
-                listening={false}
-              />
-            )}
+            <FrameBackdrop background={background} width={canvasWidth} height={canvasHeight} />
             {sprites.map((s) => (
               <AnimationSprite key={`animation-${s.id}`} sprite={s} />
             ))}
