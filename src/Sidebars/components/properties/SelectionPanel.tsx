@@ -13,21 +13,22 @@ import {
   TextSprite,
 } from "../../../Frames/reducers/frames";
 import { resolveSpriteUrl } from "../../../helpers";
-import { isStorageKey, stripImageExtension } from "../../../Sprites/catalogue";
-import { useCatalogueMatch, useSignedUrls } from "../../../Sprites/useCatalogueMatch";
+import { isStorageKey } from "../../../Sprites/catalogue";
+import { useSignedUrls } from "../../../Sprites/useCatalogueMatch";
+import { SelectionTab, setSelectionTab } from "../../actions";
 import State from "../../../stateInterface";
 import Icon from "../../../ui/Icon";
 import { cssVar } from "../../../ui/tokens";
 import { ColorField, Field, OptionTile, Row, Section, Segmented, SelectField, ToolButton } from "./controls";
+import { kindLabel, useSelectionTitle } from "./selectionTitle";
 import VariantSection from "./VariantSection";
 import { Selection } from "./useSelection";
-
-type PanelTab = "design" | "animate";
 
 // The properties of the selected sprites: a header naming the selection, then
 // a Design / Animate switch.
 export default function SelectionPanel({ selection }: { selection: Selection }) {
-  const [tab, setTab] = useState<PanelTab>("design");
+  const dispatch = useDispatch();
+  const tab = useSelector((state: State) => state.sidebars.selectionTab);
   const { sprites, first } = selection;
   if (!first) return null;
 
@@ -39,7 +40,7 @@ export default function SelectionPanel({ selection }: { selection: Selection }) 
           role="tablist"
           ariaLabel="Edit"
           value={tab}
-          onChange={setTab}
+          onChange={(next: SelectionTab) => dispatch(setSelectionTab(next))}
           options={[
             { value: "design", label: "Design" },
             { value: "animate", label: "Animate" },
@@ -55,12 +56,6 @@ export default function SelectionPanel({ selection }: { selection: Selection }) 
 
 // ── Header ──────────────────────────────────────────────────────────────────
 
-const kindLabel = (s: Sprite) => (isTextSprite(s) ? "Text" : isArrowSprite(s) ? "Arrow" : "Illustration");
-
-// A readable name from a storage key: "sprites/Lab/Tube - Open.svg" → "Tube - Open".
-const fileTitle = (url: string | undefined) =>
-  url && isStorageKey(url) ? stripImageExtension(url).split("/").pop() ?? "" : "";
-
 function useFrameNumberLabel() {
   const currentFrame = useSelector((state: State) => state.frames.currentFrame);
   const frames = useSelector((state: State) => state.frames.frames);
@@ -72,24 +67,14 @@ function SelectionHeader({ sprites }: { sprites: Sprite[] }) {
   const first = sprites[0];
   const frameLabel = useFrameNumberLabel();
   const image = isImageSprite(first) ? first : null;
-  const match = useCatalogueMatch(sprites.length === 1 ? image?.backgroundUrl : undefined);
+  const name = useSelectionTitle(sprites);
   const imageKey = image && isStorageKey(image.backgroundUrl) ? image.backgroundUrl.trim() : null;
   const signed = useSignedUrls(imageKey ? [imageKey] : []);
   const thumbSrc = imageKey ? signed[imageKey] : image ? resolveSpriteUrl(image.backgroundUrl) : "";
 
-  let title: string;
-  let subtitle: string;
-  if (sprites.length > 1) {
-    title = `${sprites.length} items selected`;
-    subtitle = `Edits apply to all of them · ${frameLabel}`;
-  } else {
-    title = isTextSprite(first)
-      ? first.text.split("\n")[0].trim() || "Text"
-      : isArrowSprite(first)
-        ? "Arrow"
-        : match?.sprite.name || image?.name || fileTitle(image?.backgroundUrl) || "Illustration";
-    subtitle = `${kindLabel(first)} · ${frameLabel}`;
-  }
+  const title = sprites.length > 1 ? `${name} selected` : name;
+  const subtitle =
+    sprites.length > 1 ? `Edits apply to all of them · ${frameLabel}` : `${kindLabel(first)} · ${frameLabel}`;
 
   return (
     <Box sx={{ p: "14px 16px 12px", display: "flex", alignItems: "center", gap: "10px", borderBottom: `1px solid ${cssVar("hairline")}` }}>

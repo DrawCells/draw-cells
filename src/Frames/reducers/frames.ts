@@ -105,6 +105,10 @@ interface FramesSnapshot {
 
 const MAX_HISTORY = 50;
 
+// How far a duplicate lands from its original, down and to the right, in
+// canvas units.
+export const DUPLICATE_OFFSET = 16;
+
 export interface FramesState {
   frames: Array<Frame>;
   currentFrame: Frame;
@@ -197,6 +201,7 @@ const TRACKED_ACTIONS = new Set([
   'REMOVE_SPRITES_BY_IDS',
   'REMOVE_SPRITES_BY_IDS_FROM_ALL_FRAMES',
   'COPY_SPRITES_INTO_FRAME',
+  'DUPLICATE_SPRITES_BY_IDS',
   'ADD_FRAME',
   'REMOVE_FRAME',
   'REORDER_FRAMES',
@@ -459,6 +464,45 @@ export const frames = (
             (f) => f.id?.toString() === state.currentFrame.id?.toString(),
           ) ?? state.currentFrame,
         nextFrame: computeNextFrame(newFrames, state.currentFrame),
+      };
+    }
+    case Actions.DUPLICATE_SPRITES_BY_IDS: {
+      const ids = idSet(payload.ids);
+      const originals = state.currentFrame.sprites.filter((s) => ids.has(s.id.toString()));
+      if (originals.length === 0) return state;
+
+      // A duplicated group becomes a new group of its own, rather than the
+      // copies joining the original's.
+      const newGroupIds = new Map<string, string>();
+      const copies: Sprite[] = originals.map((s) => {
+        const copy = structuredClone(s);
+        copy.id = generateId();
+        copy.position = {
+          x: s.position.x + DUPLICATE_OFFSET,
+          y: s.position.y + DUPLICATE_OFFSET,
+        };
+        if (s.groupId) {
+          if (!newGroupIds.has(s.groupId)) {
+            newGroupIds.set(s.groupId, `group_${generateId()}`);
+          }
+          copy.groupId = newGroupIds.get(s.groupId);
+        }
+        return copy;
+      });
+
+      // On top of everything else, in the originals' stacking order.
+      const crtFrame = {
+        ...state.currentFrame,
+        sprites: [...state.currentFrame.sprites, ...copies],
+      };
+      const { frames: newFrames, currentFrame: newCurrentFrame } =
+        replaceFrame(state.frames, crtFrame);
+      const copyIds = idSet(copies.map((c) => c.id));
+      return {
+        ...state,
+        frames: newFrames,
+        currentFrame: newCurrentFrame,
+        currentSprites: newCurrentFrame.sprites.filter((s) => copyIds.has(s.id.toString())),
       };
     }
     case Actions.ADD_FRAME: {

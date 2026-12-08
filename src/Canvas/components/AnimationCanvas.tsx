@@ -36,6 +36,8 @@ import { useSpriteEditing } from "../hooks/useSpriteEditing";
 import CanvasControls from "./CanvasControls";
 import CanvasSpriteNode from "./CanvasSpriteNode";
 import ContextMenu from "./ContextMenu";
+import ObjectToolbar, { ROTATE_ANCHOR_OFFSET } from "./ObjectToolbar";
+import { FeatureFlagListener } from "../../FeatureFlags/FeatureGate";
 import { CustomDragLayer } from "./CustomDragLayer";
 
 export default function AnimationCanvasContainer() {
@@ -160,6 +162,8 @@ function AnimationCanvas() {
   useCanvasShortcuts();
 
   const [cursor, setCursor] = useState("default");
+  // The floating toolbar over the selection, behind the object_toolbar flag.
+  const [objectToolbar, setObjectToolbar] = useState(false);
 
   // STYLING
   // Percentages resolve against #editor-workspace (the card's body row), not the
@@ -397,11 +401,21 @@ function AnimationCanvas() {
                         }}
                         anchorDragBoundFunc={snapping.snapAnchor}
                         onTransformEnd={editing.onTransformEnd}
+                        // With the object toolbar, the rotate handle hangs
+                        // below the selection and leaves the space above to it.
+                        {...(objectToolbar && {
+                          rotateAnchorAngle: 180,
+                          rotateAnchorOffset: ROTATE_ANCHOR_OFFSET,
+                        })}
                       />
                     )}
                   </Layer>
                 </Stage>
               </React.Suspense>
+              )}
+              <FeatureFlagListener flag="object_toolbar" onChange={setObjectToolbar} />
+              {viewport.stageReady && objectToolbar && (
+                <ObjectToolbar shapeRefs={editing.shapeRefs} trRef={editing.trRef} />
               )}
             </div>
           </div>

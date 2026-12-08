@@ -23,14 +23,27 @@ export function useSpriteEditing({ stageReady }: { stageReady: boolean }) {
   const trRef = useRef<any>(null);
   const shapeRefs = useRef<Record<string, any>>({});
 
+  // The transformer is attached by hand. A freshly added image sprite (a
+  // duplicate, a paste) has no node until its image loads, so the nodes that
+  // exist are attached now and the rest as they appear.
   useEffect(() => {
-    if (selectedSprites.length > 0 && trRef.current) {
-      // we need to attach transformer manually
-      trRef.current.nodes(
-        selectedSprites.map((s) => shapeRefs.current[s.id].current),
-      );
-      trRef.current.getLayer().batchDraw();
-    }
+    if (selectedSprites.length === 0) return;
+    let frame = 0;
+    let tries = 120; // about 2s; an image that never loads stops the retries
+    const attach = () => {
+      const tr = trRef.current;
+      if (!tr) return;
+      const nodes = selectedSprites
+        .map((s) => shapeRefs.current[s.id]?.current)
+        .filter(Boolean);
+      if (nodes.length !== tr.nodes().length || nodes.some((n, i) => tr.nodes()[i] !== n)) {
+        tr.nodes(nodes);
+        tr.getLayer()?.batchDraw();
+      }
+      if (nodes.length < selectedSprites.length && tries-- > 0) frame = requestAnimationFrame(attach);
+    };
+    attach();
+    return () => cancelAnimationFrame(frame);
   }, [selectedSprites, stageReady]);
 
   // Cmd/Shift/Ctrl-click adds to the selection; a plain click on a grouped

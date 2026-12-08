@@ -2,7 +2,7 @@
 
 import { Box, ButtonBase } from "@mui/material";
 import { useState } from "react";
-import { ImageSprite, isImageSprite } from "../../../Frames/reducers/frames";
+import { isImageSprite } from "../../../Frames/reducers/frames";
 import { loadSpriteImage } from "../../../helpers";
 import { variantStorageKey } from "../../../Sprites/catalogue";
 import { useCatalogueMatch, useSignedUrls } from "../../../Sprites/useCatalogueMatch";
@@ -13,18 +13,16 @@ import { Selection } from "./useSelection";
 // Three rows of tiles before the rest fold away; some sprites come in dozens.
 const FOLDED_COUNT = 9;
 
-// Swaps the selected illustration for another variant of the same catalogue
-// sprite (another colour, an open or closed tube). Shown only when there is a
-// choice, and only when every selected sprite is that same catalogue sprite.
-export default function VariantSection({ selection }: { selection: Selection }) {
-  const { sprites, patchEach } = selection;
-  const first = sprites[0] as ImageSprite;
-  const match = useCatalogueMatch(first.backgroundUrl);
-  const [expanded, setExpanded] = useState(false);
+// The variants the selection can switch between, or null when there's no
+// choice: shown only when every selected sprite is the same catalogue sprite
+// and it comes in more than one variant. `pick` swaps all of them.
+export function useVariantChoice({ sprites, patchEach }: Selection) {
+  const first = sprites[0] && isImageSprite(sprites[0]) ? sprites[0] : null;
+  const match = useCatalogueMatch(first?.backgroundUrl);
 
   const variants = match?.sprite.variants ?? [];
   const keyOf = (variant: string) => variantStorageKey(match!.sprite.baseImageUrl, variant);
-  const hasChoice = !!match && variants.length > 1;
+  const hasChoice = !!match && variants.length > 1 && sprites.every(isImageSprite);
   const urls = useSignedUrls(hasChoice ? variants.map(keyOf) : []);
 
   if (!hasChoice) return null;
@@ -34,13 +32,6 @@ export default function VariantSection({ selection }: { selection: Selection }) 
   if ([...selectedKeys].some((k) => !keys.has(k))) return null;
   // Several sprites in different variants: none is the current one.
   const currentKey = selectedKeys.size === 1 ? [...selectedKeys][0] : null;
-
-  const currentIndex = variants.findIndex((v) => keyOf(v) === currentKey);
-  const folded = !expanded && variants.length > FOLDED_COUNT;
-  // Keep the current variant visible even when it sits past the fold.
-  const shown = folded
-    ? variants.filter((v, i) => i < FOLDED_COUNT - 1 || i === currentIndex).slice(0, FOLDED_COUNT)
-    : variants;
 
   const pick = async (variant: string) => {
     const key = keyOf(variant);
@@ -54,6 +45,39 @@ export default function VariantSection({ selection }: { selection: Selection }) 
       ratio ? { backgroundUrl: key, width: Math.round(s.height * ratio) } : { backgroundUrl: key },
     );
   };
+
+  return { name: match!.sprite.name, variants, keyOf, urls, currentKey, pick };
+}
+
+export type VariantChoice = NonNullable<ReturnType<typeof useVariantChoice>>;
+
+// A variant's preview, or a grey placeholder while it signs.
+export function VariantPreview({ src, size }: { src: string | undefined; size: number }) {
+  return (
+    <Box sx={{ height: size, width: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      {src ? (
+        <Box component="img" src={src} alt="" sx={{ maxHeight: size, maxWidth: size + 8, objectFit: "contain" }} />
+      ) : (
+        <Box sx={{ width: size * 0.7, height: size * 0.7, borderRadius: cssVar("radius-sm"), bgcolor: cssVar("fill") }} />
+      )}
+    </Box>
+  );
+}
+
+// Swaps the selected illustration for another variant of the same catalogue
+// sprite (another colour, an open or closed tube).
+export default function VariantSection({ selection }: { selection: Selection }) {
+  const choice = useVariantChoice(selection);
+  const [expanded, setExpanded] = useState(false);
+  if (!choice) return null;
+  const { variants, keyOf, urls, currentKey, pick } = choice;
+
+  const currentIndex = variants.findIndex((v) => keyOf(v) === currentKey);
+  const folded = !expanded && variants.length > FOLDED_COUNT;
+  // Keep the current variant visible even when it sits past the fold.
+  const shown = folded
+    ? variants.filter((v, i) => i < FOLDED_COUNT - 1 || i === currentIndex).slice(0, FOLDED_COUNT)
+    : variants;
 
   return (
     <Section title="Variant" aside={<VariantCount count={variants.length} />}>
@@ -72,13 +96,7 @@ export default function VariantSection({ selection }: { selection: Selection }) 
               onClick={() => pick(variant)}
               showCheck
             >
-              <Box sx={{ height: 44, width: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                {urls[key] ? (
-                  <Box component="img" src={urls[key]} alt="" sx={{ maxHeight: 44, maxWidth: 52, objectFit: "contain" }} />
-                ) : (
-                  <Box sx={{ width: 32, height: 32, borderRadius: cssVar("radius-sm"), bgcolor: cssVar("fill") }} />
-                )}
-              </Box>
+              <VariantPreview src={urls[key]} size={44} />
             </OptionTile>
           );
         })}

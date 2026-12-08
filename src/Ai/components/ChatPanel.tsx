@@ -359,6 +359,8 @@ function Chat({ presentationId }: { presentationId: string }) {
                 : "Describe what you'd like to create…"
             }
             onChange={(e) => setDraft(e.target.value)}
+            // The object toolbar's Ask AI focuses it by id.
+            inputProps={{ id: "assistant-input", "aria-label": "Message the assistant" }}
             onKeyDown={(e) => {
               // Enter sends, Shift+Enter newlines. The canvas has global key
               // handlers (⌘G grouping, delete); stopping propagation keeps
