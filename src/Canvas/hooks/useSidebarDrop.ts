@@ -3,8 +3,8 @@ import { useDrop, XYCoord } from "react-dnd";
 import { useDispatch } from "react-redux";
 import { addSprite } from "../../Frames/actions";
 
-// Creates a sprite, text box or arrow where an item from the sprites sidebar
-// is dropped on the canvas. Attach the returned connector to the drop area.
+// Creates a sprite where an illustration from the sprites sidebar is
+// dropped on the canvas. Attach the returned connector to the drop area.
 export function useSidebarDrop(stageRef: RefObject<any>) {
   const dispatch = useDispatch();
 
@@ -20,36 +20,6 @@ export function useSidebarDrop(stageRef: RefObject<any>) {
         backgroundUrl,
         width: r >= 1 ? BASE * r : BASE,
         height: r >= 1 ? BASE : BASE / r,
-        rotation: 0,
-      }),
-    );
-  }
-
-  function createText(pos: XYCoord) {
-    dispatch(
-      addSprite({
-        kind: "text",
-        text: "Text",
-        fontSize: 24,
-        fontFamily: "Arial",
-        fill: "#000000",
-        align: "left",
-        position: pos,
-        width: 200,
-        height: 50,
-        rotation: 0,
-      }),
-    );
-  }
-
-  function createArrow(pos: XYCoord) {
-    dispatch(
-      addSprite({
-        kind: "arrow",
-        stroke: "#000000",
-        position: pos,
-        width: 120,
-        height: 24,
         rotation: 0,
       }),
     );
@@ -71,11 +41,7 @@ export function useSidebarDrop(stageRef: RefObject<any>) {
     drop: (item: any, monitor) => {
       const pos = pointerToCanvas(monitor);
       if (!pos) return;
-      if (item.type === "SIDEBAR_ARROW") {
-        createArrow(pos);
-      } else if (item.type === "SIDEBAR_TEXT") {
-        createText(pos);
-      } else if (item.type === "SIDEBAR_SPRITE") {
+      if (item.type === "SIDEBAR_SPRITE") {
         createSprite(pos, item.storagePath || item.backgroundUrl, item.ratio);
       }
     },

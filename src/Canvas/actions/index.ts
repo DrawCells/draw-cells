@@ -1,4 +1,8 @@
+import type { CanvasTool } from '../tools'
+
 export const Actions = {
+  SET_ACTIVE_TOOL: 'SET_ACTIVE_TOOL',
+  EDIT_TEXT_ON_CANVAS: 'EDIT_TEXT_ON_CANVAS',
   SET_CANVAS_SIZE: 'SET_CANVAS_SIZE',
   SET_SHOW_GRID: 'SET_SHOW_GRID',
   SET_GRID_SIZE: 'SET_GRID_SIZE',
@@ -37,4 +41,17 @@ export const setCanvasScale = (scale: number) => ({
 export const presentationLoaded = (presentationId: string) => ({
   type: Actions.PRESENTATION_LOADED,
   payload: {presentationId},
+})
+
+// The tool picked in the canvas tool bar.
+export const setActiveTool = (tool: CanvasTool) => ({
+  type: Actions.SET_ACTIVE_TOOL,
+  payload: {tool},
+})
+
+// Opens the in-place editor on a text box on the canvas, as a double-click
+// does; null once it's open.
+export const editTextOnCanvas = (spriteId: number | string | null) => ({
+  type: Actions.EDIT_TEXT_ON_CANVAS,
+  payload: {spriteId},
 })

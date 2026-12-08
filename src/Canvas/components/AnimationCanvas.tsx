@@ -1,7 +1,7 @@
 "use client";
 
 import { Box, CircularProgress } from "@mui/material";
-import React, { Suspense, useMemo, useRef, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
 import { Layer, Rect, Shape, Stage, Transformer } from "react-konva";
@@ -21,6 +21,7 @@ import State from "../../stateInterface";
 import { gridLines } from "../grid";
 import { useAutosave } from "../hooks/useAutosave";
 import { useCanvasShortcuts } from "../hooks/useCanvasShortcuts";
+import { useCanvasTools } from "../hooks/useCanvasTools";
 import { useCanvasViewport } from "../hooks/useCanvasViewport";
 import { useContextMenu } from "../hooks/useContextMenu";
 import { useDragSelect } from "../hooks/useDragSelect";
@@ -33,7 +34,10 @@ import { useOpenAssistantFromUrl } from "../hooks/useOpenAssistantFromUrl";
 import { usePresentationLoader } from "../hooks/usePresentationLoader";
 import { useSidebarDrop } from "../hooks/useSidebarDrop";
 import { useSpriteEditing } from "../hooks/useSpriteEditing";
+import CanvasArrow from "../../Sprites/CanvasArrow";
+import { arrowFromPoints } from "../tools";
 import CanvasControls from "./CanvasControls";
+import CanvasToolbar from "./CanvasToolbar";
 import CanvasSpriteNode from "./CanvasSpriteNode";
 import ContextMenu from "./ContextMenu";
 import ObjectToolbar, { ROTATE_ANCHOR_OFFSET } from "./ObjectToolbar";
@@ -156,9 +160,16 @@ function AnimationCanvas() {
   const dragSelect = useDragSelect({ stageRef, viewportRef });
   const contextMenu = useContextMenu(stageRef);
   const drop = useSidebarDrop(stageRef);
+  const tools = useCanvasTools({ stageRef, scrollContainerRef });
   useCanvasShortcuts();
 
+  // The pointer shape over a sprite, for the Select tool.
   const [cursor, setCursor] = useState("default");
+  // Other tools stop objects taking the mouse, so the cursor a sprite last
+  // set would linger.
+  useEffect(() => {
+    if (!tools.objectsInteractive) setCursor("default");
+  }, [tools.objectsInteractive]);
   // The floating toolbar over the selection, behind the object_toolbar flag.
   const [objectToolbar, setObjectToolbar] = useState(false);
 
@@ -179,6 +190,10 @@ function AnimationCanvas() {
     position: "relative",
     transition: "all 0.3s ease-out",
   };
+
+  const draftArrow = tools.arrowDraft
+    ? arrowFromPoints(tools.arrowDraft.start, tools.arrowDraft.end)
+    : null;
 
   // LOADING SCREEN
   if (isLoading) {
@@ -232,7 +247,7 @@ function AnimationCanvas() {
                 left: 0,
                 width: viewport.viewSize.width,
                 height: viewport.viewSize.height,
-                cursor: cursor,
+                cursor: tools.cursor ?? cursor,
               }}
             >
               {viewport.stageReady && (
@@ -242,6 +257,7 @@ function AnimationCanvas() {
                   height={viewport.viewSize.height}
                   ref={stageRef}
                   onClick={(e: any) => {
+                    if (tools.consumeClick()) return;
                     if (dragSelect.didDragSelect.current) {
                       dragSelect.didDragSelect.current = false;
                       return;
@@ -253,14 +269,19 @@ function AnimationCanvas() {
 
                     dispatch(unselectAllSprites());
                   }}
-                  onMouseDown={dragSelect.onMouseDown}
+                  onMouseDown={(e: any) => {
+                    if (tools.onMouseDown(e)) return;
+                    dragSelect.onMouseDown(e);
+                  }}
                   onMouseMove={dragSelect.onMouseMove}
                   onMouseUp={dragSelect.onMouseUp}
                   onContextMenu={contextMenu.onContextMenu}
                   // x/y are set by positionStage from the scroll position.
                   scale={{ x: scale, y: scale }}
                 >
-                  <Layer>
+                  {/* With any tool but Select, the stage takes every press
+                      and objects can't be picked up or dragged. */}
+                  <Layer listening={tools.objectsInteractive}>
                     <Rect
                       ref={viewportRef}
                       x={0}
@@ -377,6 +398,20 @@ function AnimationCanvas() {
                         listening={false}
                       />
                     )}
+                    {draftArrow && (
+                      // The arrow being drawn with the Arrow tool.
+                      <CanvasArrow
+                        x={draftArrow.position.x}
+                        y={draftArrow.position.y}
+                        width={draftArrow.width}
+                        height={draftArrow.height}
+                        rotation={draftArrow.rotation}
+                        offsetX={draftArrow.width / 2}
+                        offsetY={draftArrow.height / 2}
+                        stroke="#000000"
+                        listening={false}
+                      />
+                    )}
                     {selectedSprites.length > 0 && (
                       <Transformer
                         ref={editing.trRef}
@@ -409,6 +444,7 @@ function AnimationCanvas() {
           </div>
         </div>
       </div>
+      <CanvasToolbar mode={tools.mode} />
       <CanvasControls onFit={viewport.fitToScreen} />
     </div>
   );
