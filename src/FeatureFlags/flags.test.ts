@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { evaluateFlags, FlagRow, isFeatureFlag } from "./flags";
+import { ALL_FLAGS_OFF, evaluateFlags, FlagRow, isFeatureFlag } from "./flags";
 
 const row = (overrides: Partial<FlagRow> = {}): FlagRow => ({
   key: "ai_agent",
@@ -35,7 +35,7 @@ describe("evaluateFlags", () => {
 
   it("ignores rows for unknown flags", () => {
     const flags = evaluateFlags([row({ key: "something_else", enabled: true })], [], true);
-    assert.deepEqual(flags, { ai_agent: false });
+    assert.deepEqual(flags, ALL_FLAGS_OFF);
   });
 });
 
