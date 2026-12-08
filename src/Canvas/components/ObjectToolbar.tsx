@@ -91,7 +91,9 @@ export default function ObjectToolbar({
       if (y < EDGE) y = bottom + GAP;
       y = Math.min(Math.max(y, EDGE), viewH - h - EDGE);
       const x = Math.min(Math.max((left + right) / 2 - w / 2, EDGE), Math.max(EDGE, viewW - w - EDGE));
-      const next = offScreen ? "hidden" : `${Math.round(x)},${Math.round(y)}`;
+      // Which side of the selection it's on; its popups open the other way.
+      const side = y + h / 2 < (top + bottom) / 2 ? "above" : "below";
+      const next = offScreen ? "hidden" : `${Math.round(x)},${Math.round(y)},${side}`;
       if (next === last) return;
       last = next;
       if (offScreen) {
@@ -99,6 +101,7 @@ export default function ObjectToolbar({
       } else {
         el.style.visibility = "visible";
         el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+        el.dataset.side = side;
       }
     };
     tick();
@@ -213,18 +216,38 @@ function Divider() {
   return <Box aria-hidden="true" sx={{ width: "1px", height: 18, mx: "2px", flexShrink: 0, bgcolor: "rgba(255,255,255,.2)" }} />;
 }
 
+// Whether a popup from a toolbar button opens upwards: away from the
+// selection, unless that side of the window is too short for it and the
+// other side has more room.
+const POPUP_ROOM = 240;
+function popupOpensUp(button: HTMLElement) {
+  const side = button.closest<HTMLElement>("[data-side]")?.dataset.side;
+  const r = button.getBoundingClientRect();
+  const above = r.top;
+  const below = window.innerHeight - r.bottom;
+  const up = side === "above";
+  const room = up ? above : below;
+  return room < POPUP_ROOM && (up ? below : above) > room ? !up : up;
+}
+
 // The current variant's preview; opens a grid of the others.
 function VariantButton({ choice }: { choice: VariantChoice }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [opensUp, setOpensUp] = useState(false);
   const { name, variants, keyOf, urls, currentKey, pick } = choice;
   const current = variants.find((v) => keyOf(v) === currentKey);
+
+  const open = (button: HTMLElement) => {
+    setOpensUp(popupOpensUp(button));
+    setAnchor(button);
+  };
 
   return (
     <>
       <CtxButton
         label={current ? `Variant: ${current}` : "Variant"}
         pressed={!!anchor}
-        onClick={(e) => setAnchor(e.currentTarget)}
+        onClick={(e) => open(e.currentTarget)}
       >
         <Box
           sx={{
@@ -247,9 +270,13 @@ function VariantButton({ choice }: { choice: VariantChoice }) {
         open={!!anchor}
         anchorEl={anchor}
         onClose={() => setAnchor(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-        transformOrigin={{ vertical: "top", horizontal: "left" }}
-        slotProps={{ paper: { sx: { mt: 1, width: 300, p: "10px", display: "flex", flexDirection: "column", gap: 1 } } }}
+        anchorOrigin={{ vertical: opensUp ? "top" : "bottom", horizontal: "left" }}
+        transformOrigin={{ vertical: opensUp ? "bottom" : "top", horizontal: "left" }}
+        slotProps={{
+          paper: {
+            sx: { mt: opensUp ? -1 : 1, width: 300, p: "10px", display: "flex", flexDirection: "column", gap: 1 },
+          },
+        }}
       >
         <Box sx={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 1 }}>
           <Box component="span" sx={{ font: `600 12px ${cssVar("font-sans")}`, color: cssVar("ink") }}>Variant</Box>
@@ -312,6 +339,7 @@ function MoreMenu() {
   const currentFrameId = useSelector((state: State) => state.frames.currentFrame.id);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [framesAnchor, setFramesAnchor] = useState<HTMLElement | null>(null);
+  const [opensUp, setOpensUp] = useState(false);
   const ids = sprites.map((s) => s.id);
   const otherFrames = frames
     .map((f, index) => ({ frame: f, label: getFrameLabel(f, index) }))
@@ -328,16 +356,23 @@ function MoreMenu() {
 
   return (
     <>
-      <CtxButton label="More" pressed={!!anchor} onClick={(e) => setAnchor(e.currentTarget)}>
+      <CtxButton
+        label="More"
+        pressed={!!anchor}
+        onClick={(e) => {
+          setOpensUp(popupOpensUp(e.currentTarget));
+          setAnchor(e.currentTarget);
+        }}
+      >
         <Icon name="more" size={16} />
       </CtxButton>
       <Menu
         open={!!anchor}
         anchorEl={anchor}
         onClose={close}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-        transformOrigin={{ vertical: "top", horizontal: "right" }}
-        slotProps={{ paper: { sx: { mt: 1, width: 230 } }, list: { dense: true } }}
+        anchorOrigin={{ vertical: opensUp ? "top" : "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: opensUp ? "bottom" : "top", horizontal: "right" }}
+        slotProps={{ paper: { sx: { mt: opensUp ? -1 : 1, width: 230 } }, list: { dense: true } }}
       >
         <MoreItem icon="to-front" label="Bring to front" onClick={() => run(bringSpritesToFront(ids))} />
         <MoreItem icon="to-back" label="Send to back" onClick={() => run(sendSpritesToBack(ids))} />
@@ -362,8 +397,9 @@ function MoreMenu() {
         open={!!framesAnchor}
         anchorEl={framesAnchor}
         onClose={() => setFramesAnchor(null)}
-        anchorOrigin={{ vertical: "top", horizontal: "left" }}
-        transformOrigin={{ vertical: "top", horizontal: "right" }}
+        // Grows the same way as the menu, from its row.
+        anchorOrigin={{ vertical: opensUp ? "bottom" : "top", horizontal: "left" }}
+        transformOrigin={{ vertical: opensUp ? "bottom" : "top", horizontal: "right" }}
         slotProps={{ paper: { sx: { maxHeight: 320, minWidth: 180 } }, list: { dense: true } }}
       >
         {otherFrames.map(({ frame, label }) => (
