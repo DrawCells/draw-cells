@@ -1,5 +1,12 @@
 import { generateId } from "../../helpers";
 import { Actions } from "../actions";
+import {
+  backgroundFields,
+  frameBackground,
+  FrameBackgroundFields,
+  sameBackground,
+  withBackground,
+} from "../background";
 
 const initialFrame = {
   id: generateId(),
@@ -90,12 +97,12 @@ export const isArrowSprite = (s: Sprite): s is ArrowSprite =>
 export const isImageSprite = (s: Sprite): s is ImageSprite =>
   s.kind === undefined || s.kind === "image";
 
-export interface Frame {
+// The background lives in the FrameBackgroundFields (see Frames/background).
+export interface Frame extends FrameBackgroundFields {
   id: number | string | null;
   title: string;
   sprites: Array<Sprite>;
   preview?: any;
-  backgroundUrl?: string | undefined;
 }
 
 interface FramesSnapshot {
@@ -208,6 +215,7 @@ const TRACKED_ACTIONS = new Set([
   'SEND_SPRITES_TO_BACK',
   'BRING_SPRITES_TO_FRONT',
   'SET_CURRENT_FRAME_BACKGROUND',
+  'APPLY_BACKGROUND_TO_ALL_FRAMES',
   'SET_FRAME_TITLE',
   'GROUP_SPRITES_BY_IDS',
   'UNGROUP_SPRITES_BY_IDS',
@@ -735,16 +743,29 @@ export const frames = (
       };
     }
     case Actions.SET_CURRENT_FRAME_BACKGROUND: {
-      const newFrames = state.frames.map((x) =>
-        x.id === state.currentFrame.id ? { ...x, backgroundUrl: payload } : x,
-      );
+      const currentFrame = withBackground(state.currentFrame, payload);
       return {
         ...state,
-        currentFrame: {
-          ...state.currentFrame,
-          backgroundUrl: payload,
-        },
-        frames: newFrames,
+        currentFrame,
+        frames: state.frames.map((x) =>
+          x.id === state.currentFrame.id ? withBackground(x, payload) : x,
+        ),
+      };
+    }
+    case Actions.APPLY_BACKGROUND_TO_ALL_FRAMES: {
+      const source = frameBackground(state.currentFrame);
+      const fields = backgroundFields(source);
+      // A frame whose background changes loses its thumbnail, so it's drawn
+      // again (useMissingThumbnails).
+      const apply = (f: Frame): Frame => {
+        if (sameBackground(frameBackground(f), source)) return f;
+        const next = withBackground(f, fields);
+        return f.id === state.currentFrame.id ? next : { ...next, preview: undefined };
+      };
+      return {
+        ...state,
+        currentFrame: withBackground(state.currentFrame, fields),
+        frames: state.frames.map(apply),
       };
     }
     case Actions.SET_FRAME_TITLE: {

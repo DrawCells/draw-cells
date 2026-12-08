@@ -9,7 +9,9 @@ import { useDispatch, useSelector } from "react-redux";
 import { useParams } from "next/navigation";
 import { usePanelLayout } from "../../Sidebars/usePanelLayout";
 import { unselectAllSprites } from "../../Frames/actions";
+import { backdropColor } from "../../Frames/background";
 import { Sprite } from "../../Frames/reducers/frames";
+import { useCurrentFrameBackground } from "../../Frames/useCurrentFrameBackground";
 import Header from "../../Header/components/CanvasHeader";
 import PresentationModal from "../../Presentation/components/PresentationModal";
 import FramesStrip from "../../Sidebars/components/frames/FramesStrip";
@@ -25,7 +27,6 @@ import { useCanvasTools } from "../hooks/useCanvasTools";
 import { useCanvasViewport } from "../hooks/useCanvasViewport";
 import { useContextMenu } from "../hooks/useContextMenu";
 import { useDragSelect } from "../hooks/useDragSelect";
-import { useFrameBackground } from "../hooks/useFrameBackground";
 import { useFramePreview } from "../hooks/useFramePreview";
 import { useGridSettingsStorage } from "../hooks/useGridSettingsStorage";
 import { useGridSnapping } from "../hooks/useGridSnapping";
@@ -39,7 +40,10 @@ import { arrowFromPoints } from "../tools";
 import CanvasControls from "./CanvasControls";
 import CanvasToolbar from "./CanvasToolbar";
 import CanvasSpriteNode from "./CanvasSpriteNode";
+import Icon from "../../ui/Icon";
+import { cssVar } from "../../ui/tokens";
 import ContextMenu from "./ContextMenu";
+import FrameBackdrop from "./FrameBackdrop";
 import ObjectToolbar, { ROTATE_ANCHOR_OFFSET } from "./ObjectToolbar";
 import { FeatureFlagListener } from "../../FeatureFlags/FeatureGate";
 import { CustomDragLayer } from "./CustomDragLayer";
@@ -127,13 +131,15 @@ function AnimationCanvas() {
   const selectedSprites = useSelector((state: State) => state.frames.currentSprites);
   const nextFrame = useSelector((state: State) => state.frames.nextFrame);
   const framesList = useSelector((state: State) => state.frames.frames);
-  const currentFrameBgUrl = useSelector(
-    (state: State) => state.frames.currentFrame.backgroundUrl,
-  );
+  const background = useCurrentFrameBackground();
   const scale = useSelector((state: State) => state.canvas.scale);
   const canvasWidth = useSelector((state: State) => state.canvas.width);
   const canvasHeight = useSelector((state: State) => state.canvas.height);
   const showGrid = useSelector((state: State) => state.canvas.showGrid);
+  const frameNo = useSelector(
+    (state: State) =>
+      state.frames.frames.findIndex((f) => f.id === state.frames.currentFrame.id) + 1,
+  );
   const gridSize = useSelector((state: State) => state.canvas.gridSize);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -153,13 +159,12 @@ function AnimationCanvas() {
   useGridSettingsStorage();
 
   // CANVAS BEHAVIOUR
-  const bgImage = useFrameBackground(currentFrameBgUrl);
   const viewport = useCanvasViewport({ scrollContainerRef, stageRef, isLoading });
   const editing = useSpriteEditing({ stageReady: viewport.stageReady });
   const snapping = useGridSnapping(editing.trRef);
   const dragSelect = useDragSelect({ stageRef, viewportRef });
   const contextMenu = useContextMenu(stageRef);
-  const drop = useSidebarDrop(stageRef);
+  const { drop, backgroundDrag } = useSidebarDrop(stageRef);
   const tools = useCanvasTools({ stageRef, scrollContainerRef });
   useCanvasShortcuts();
 
@@ -214,6 +219,42 @@ function AnimationCanvas() {
           overflow: "hidden",
         }}
       >
+        {backgroundDrag.active && (
+          // Shows where a background from the left panel can be dropped.
+          <Box
+            aria-hidden
+            sx={{
+              position: "absolute",
+              inset: "10px",
+              zIndex: 8,
+              borderRadius: "10px",
+              border: "2px dashed #2E7D5B",
+              bgcolor: backgroundDrag.over ? "rgba(227,241,233,.85)" : "rgba(244,250,246,.55)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              pointerEvents: "none",
+            }}
+          >
+            <Box
+              component="span"
+              sx={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 1,
+                p: "10px 16px",
+                borderRadius: "999px",
+                bgcolor: "#1C3A2D",
+                color: "#fff",
+                font: `600 14px ${cssVar("font-sans")}`,
+                boxShadow: "0 8px 20px rgba(23,34,29,.25)",
+              }}
+            >
+              <Icon name="frame" size={16} />
+              Drop to set background for frame {frameNo}
+            </Box>
+          </Box>
+        )}
         <ContextMenu
           menuState={contextMenu.menuState}
           setMenuState={contextMenu.setMenuState}
@@ -294,17 +335,15 @@ function AnimationCanvas() {
                       shadowBlur={90}
                       shadowOffset={{ x: 10, y: 10 }}
                       shadowOpacity={0.1}
-                      fillPatternRepeat="no-repeat"
-                      fillPatternImage={bgImage ?? undefined}
-                      fillPatternScale={
-                        bgImage
-                          ? {
-                              x: canvasWidth / bgImage.width,
-                              y: canvasHeight / bgImage.height,
-                            }
-                          : undefined
-                      }
-                      fill={currentFrameBgUrl ? undefined : "white"}
+                      fill={backdropColor(background)}
+                    />
+                    {/* Doesn't take the mouse, so presses on the background
+                        still count as empty canvas. */}
+                    <FrameBackdrop
+                      background={background}
+                      width={canvasWidth}
+                      height={canvasHeight}
+                      withoutColor
                     />
                     {showGrid && (
                       <Shape

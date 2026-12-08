@@ -1,7 +1,7 @@
 "use client";
 
-import { Box, ButtonBase, Tooltip } from "@mui/material";
-import React, { ReactNode, useEffect, useState } from "react";
+import { Box, ButtonBase, Slider, Tooltip } from "@mui/material";
+import React, { ReactNode, useEffect, useRef, useState } from "react";
 import Icon from "../../../ui/Icon";
 import { cssVar } from "../../../ui/tokens";
 
@@ -450,5 +450,63 @@ export function ToolButton({
         {children}
       </ButtonBase>
     </Tooltip>
+  );
+}
+
+// A labelled slider that previews while dragging and commits once on release,
+// so a drag is one undo step.
+export function SliderRow({
+  label,
+  ariaLabel,
+  value,
+  min,
+  max,
+  step,
+  format,
+  onCommit,
+  labelWidth = 64,
+}: {
+  label: string;
+  ariaLabel: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  format: (value: number) => string;
+  onCommit: (value: number) => void;
+  labelWidth?: number;
+}) {
+  const [draft, setDraft] = useState(value);
+  const dragging = useRef(false);
+  useEffect(() => {
+    if (!dragging.current) setDraft(value);
+  }, [value]);
+
+  return (
+    <Box sx={{ display: "flex", alignItems: "center", gap: "10px" }}>
+      <Box component="span" sx={{ width: labelWidth, flexShrink: 0, font: `500 12px ${cssVar("font-sans")}`, color: cssVar("ink-3") }}>
+        {label}
+      </Box>
+      <Slider
+        size="small"
+        aria-label={ariaLabel}
+        value={draft}
+        min={min}
+        max={max}
+        step={step}
+        onChange={(_, v) => {
+          dragging.current = true;
+          setDraft(v as number);
+        }}
+        onChangeCommitted={(_, v) => {
+          dragging.current = false;
+          if (v !== value) onCommit(v as number);
+        }}
+        sx={{ color: cssVar("accent"), flex: 1 }}
+      />
+      <Box component="span" sx={{ width: 44, flexShrink: 0, textAlign: "right", font: `500 12px ${cssVar("font-sans")}`, color: cssVar("ink-3") }}>
+        {format(draft)}
+      </Box>
+    </Box>
   );
 }

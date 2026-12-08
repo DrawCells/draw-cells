@@ -33,6 +33,15 @@ test("duplicateOf copies the layout, keeping sprite ids, as a new untitled frame
   assert.notEqual(copy.sprites[0], sprite);
 });
 
+test("duplicateOf keeps the whole background: colour, or image with its fit and dim", () => {
+  const image = duplicateOf(frame("A", { backgroundUrl: "bg.png", backgroundFit: "tile", backgroundDim: 30 }));
+  assert.equal(image.backgroundFit, "tile");
+  assert.equal(image.backgroundDim, 30);
+  const colour = duplicateOf(frame("B", { backgroundColor: "#26302C" }));
+  assert.equal(colour.backgroundColor, "#26302C");
+  assert.equal("backgroundUrl" in colour, false);
+});
+
 test("blankFrame is empty", () => {
   assert.deepEqual(blankFrame(), { id: "", title: "", sprites: [] });
 });

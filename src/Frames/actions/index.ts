@@ -1,3 +1,4 @@
+import type { FrameBackgroundFields } from "../background";
 import { Frame, Sprite } from "../reducers/frames";
 
 // Distributive Omit so that omitting "id" from the Sprite union preserves each
@@ -41,6 +42,7 @@ export const Actions = {
   SEND_SPRITES_TO_BACK: "SEND_SPRITES_TO_BACK",
   BRING_SPRITES_TO_FRONT: "BRING_SPRITES_TO_FRONT",
   SET_CURRENT_FRAME_BACKGROUND: "SET_CURRENT_FRAME_BACKGROUND",
+  APPLY_BACKGROUND_TO_ALL_FRAMES: "APPLY_BACKGROUND_TO_ALL_FRAMES",
   SET_FRAME_TITLE: "SET_FRAME_TITLE",
   UNDO: "UNDO",
   REDO: "REDO",
@@ -182,10 +184,17 @@ export const bringSpritesToFront = (ids: SpriteId[]) => ({
   payload: { ids },
 });
 
-// Pass undefined to remove the current frame's background.
-export const setCurrentFrameBackground = (background: string | undefined) => ({
+// Changes the current frame's background. Build the fields with the helpers
+// in Frames/background (imageBackground, colorBackground, noBackground), or
+// pass just the fit or dim to change.
+export const setCurrentFrameBackground = (fields: FrameBackgroundFields) => ({
   type: Actions.SET_CURRENT_FRAME_BACKGROUND,
-  payload: background,
+  payload: fields,
+});
+
+// Gives every frame the current frame's background, as one undo step.
+export const applyBackgroundToAllFrames = () => ({
+  type: Actions.APPLY_BACKGROUND_TO_ALL_FRAMES,
 });
 
 // An empty title clears the custom title, so the frame is labelled by position.
