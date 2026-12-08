@@ -1,18 +1,18 @@
 "use client";
 
-import { Box, CircularProgress, useTheme } from "@mui/material";
+import { Box, CircularProgress } from "@mui/material";
 import React, { Suspense, useMemo, useRef, useState } from "react";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
 import { Layer, Rect, Shape, Stage, Transformer } from "react-konva";
 import { useDispatch, useSelector } from "react-redux";
 import { useParams } from "next/navigation";
-import { leftDrawerWidth, rightDrawerAssistantWidth, rightDrawerWidth } from "../../constants";
+import { usePanelLayout } from "../../Sidebars/usePanelLayout";
 import { unselectAllSprites } from "../../Frames/actions";
 import { Sprite } from "../../Frames/reducers/frames";
 import Header from "../../Header/components/CanvasHeader";
 import PresentationModal from "../../Presentation/components/PresentationModal";
-import FramesSidebar from "../../Sidebars/components/FramesSidebar";
+import FramesStrip from "../../Sidebars/components/frames/FramesStrip";
 import PropertiesSidebar, {
   PropertiesSidebarPlaceholder,
 } from "../../Sidebars/components/PropertiesSidebar";
@@ -68,7 +68,7 @@ export default function AnimationCanvasContainer() {
           <CustomDragLayer />
           <AnimationCanvas />
           <SpritesSidebar />
-          <FramesSidebar />
+          <FramesStrip />
           {/* Reads the ai_agent flag, which streams in after the page shell:
               only this sidebar waits for it, not the whole editor. */}
           <Suspense fallback={<PropertiesSidebarPlaceholder />}>
@@ -126,9 +126,6 @@ function AnimationCanvas() {
   const currentFrameBgUrl = useSelector(
     (state: State) => state.frames.currentFrame.backgroundUrl,
   );
-  const isSpritesSidebarOpen = useSelector((state: State) => state.sidebars.isSpritesOpen);
-  const isRightPanelOpen = useSelector((state: State) => state.sidebars.isPropertiesOpen);
-  const rightPanelTab = useSelector((state: State) => state.sidebars.rightPanelTab);
   const scale = useSelector((state: State) => state.canvas.scale);
   const canvasWidth = useSelector((state: State) => state.canvas.width);
   const canvasHeight = useSelector((state: State) => state.canvas.height);
@@ -166,21 +163,12 @@ function AnimationCanvas() {
   const [objectToolbar, setObjectToolbar] = useState(false);
 
   // STYLING
-  // Percentages resolve against #editor-workspace (the card's body row), not the
-  // viewport: the header is a sibling of the workspace, so only the collapsed
-  // frames rail at the bottom has to be subtracted here.
-  const theme = useTheme();
-  const smallDrawerWidth: number = parseInt(theme.spacing(6).replace("px", ""));
-  const leftWidth = isSpritesSidebarOpen ? leftDrawerWidth : smallDrawerWidth;
-  // Like the left sidebar, the open right panel takes its width from the
-  // canvas area rather than lying over it, so nothing hides behind it.
-  const rightWidth = isRightPanelOpen
-    ? rightPanelTab === "assistant"
-      ? rightDrawerAssistantWidth
-      : rightDrawerWidth
-    : smallDrawerWidth;
+  // Percentages resolve against #editor-workspace (the card's body row), not
+  // the viewport. The panels take their space from the canvas area rather
+  // than lying over it, so nothing hides behind them.
+  const { leftWidth, rightWidth, framesHeight } = usePanelLayout();
   const containerStyle: React.CSSProperties = {
-    height: `calc(100% - ${smallDrawerWidth}px)`,
+    height: `calc(100% - ${framesHeight}px)`,
     display: "flex",
     flexDirection: "column",
     marginLeft: leftWidth,
