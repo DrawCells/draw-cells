@@ -26,10 +26,9 @@ import { cssVar } from "../../ui/tokens";
 
 // Space between the selection and the toolbar, in screen pixels.
 const GAP = 12;
-// Below the selection the rotate handle hangs ROTATE_HANDLE px under it
-// (rotateAnchorOffset plus half the anchor), so the toolbar goes past it.
+// How far the transformer's rotate handle hangs below the selection. It turns
+// with the selection, so the toolbar keeps clear of wherever it is.
 export const ROTATE_ANCHOR_OFFSET = 30;
-const ROTATE_HANDLE = ROTATE_ANCHOR_OFFSET + 6;
 // Kept clear of the visible area's edges.
 const EDGE = 8;
 
@@ -70,9 +69,13 @@ export default function ObjectToolbar({
         last = "hidden";
         return;
       }
+      // The selection's box, plus the rotate handle so the toolbar never
+      // covers it, even when a rotated selection brings it to the top.
+      const rotater = trRef.current?.nodes().length ? trRef.current.findOne(".rotater") : null;
+      const rects = nodes.map((n) => n.getClientRect({ skipShadow: true }));
+      if (rotater?.isVisible()) rects.push(rotater.getClientRect());
       let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-      for (const n of nodes) {
-        const r = n.getClientRect({ skipShadow: true });
+      for (const r of rects) {
         left = Math.min(left, r.x);
         top = Math.min(top, r.y);
         right = Math.max(right, r.x + r.width);
@@ -85,7 +88,7 @@ export default function ObjectToolbar({
       // Off screen, the toolbar would only be clamped onto unrelated content.
       const offScreen = right < 0 || bottom < 0 || left > viewW || top > viewH;
       let y = top - GAP - h;
-      if (y < EDGE) y = bottom + ROTATE_HANDLE + GAP;
+      if (y < EDGE) y = bottom + GAP;
       y = Math.min(Math.max(y, EDGE), viewH - h - EDGE);
       const x = Math.min(Math.max((left + right) / 2 - w / 2, EDGE), Math.max(EDGE, viewW - w - EDGE));
       const next = offScreen ? "hidden" : `${Math.round(x)},${Math.round(y)}`;
