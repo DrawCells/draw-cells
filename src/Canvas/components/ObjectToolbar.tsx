@@ -52,6 +52,10 @@ export default function ObjectToolbar({
   const isAiBusy = useSelector((state: State) => state.sidebars.isAiBusy);
   const ref = useRef<HTMLDivElement>(null);
   const idsKey = sprites.map((s) => s.id).join(",");
+  const variants = useVariantChoice(selection);
+  // Window space the variant popup needs above the toolbar to open upwards.
+  const popupRoom = useRef(0);
+  popupRoom.current = variants ? variantPopupHeight(variants.variants.length) + POPUP_MARGIN : 0;
 
   useEffect(() => {
     const el = ref.current;
@@ -87,8 +91,14 @@ export default function ObjectToolbar({
       const h = el.offsetHeight;
       // Off screen, the toolbar would only be clamped onto unrelated content.
       const offScreen = right < 0 || bottom < 0 || left > viewW || top > viewH;
+      // Above the selection, unless there's no room there for the toolbar,
+      // or for the variant popup to open upwards without covering the
+      // selection and the toolbar fits below instead.
+      const areaTop = area.getBoundingClientRect().top;
       let y = top - GAP - h;
-      if (y < EDGE) y = bottom + GAP;
+      const below = bottom + GAP;
+      const noPopupRoom = areaTop + y < popupRoom.current && below + h + EDGE <= viewH;
+      if (y < EDGE || noPopupRoom) y = below;
       y = Math.min(Math.max(y, EDGE), viewH - h - EDGE);
       const x = Math.min(Math.max((left + right) / 2 - w / 2, EDGE), Math.max(EDGE, viewW - w - EDGE));
       // Which side of the selection it's on; its popups open the other way.
@@ -132,17 +142,22 @@ export default function ObjectToolbar({
         whiteSpace: "nowrap",
       }}
     >
-      <ToolbarContents selection={selection} />
+      <ToolbarContents selection={selection} variants={variants} />
     </Box>
   );
 }
 
-function ToolbarContents({ selection }: { selection: ReturnType<typeof useSelection> }) {
+function ToolbarContents({
+  selection,
+  variants,
+}: {
+  selection: ReturnType<typeof useSelection>;
+  variants: VariantChoice | null;
+}) {
   const dispatch = useDispatch();
   const { sprites } = selection;
   const ids = sprites.map((s) => s.id);
   const title = useSelectionTitle(sprites);
-  const variants = useVariantChoice(selection);
 
   return (
     <>
@@ -217,17 +232,29 @@ function Divider() {
 }
 
 // Whether a popup from a toolbar button opens upwards: away from the
-// selection, unless that side of the window is too short for it and the
-// other side has more room.
+// selection, unless that side of the window is too short for it (`room`
+// px) and the other side has more room.
 const POPUP_ROOM = 240;
-function popupOpensUp(button: HTMLElement) {
+// The popup's gap from the toolbar plus the margin MUI keeps from the
+// window's edge.
+const POPUP_MARGIN = 8 + 16;
+function popupOpensUp(button: HTMLElement, needed = POPUP_ROOM) {
   const side = button.closest<HTMLElement>("[data-side]")?.dataset.side;
   const r = button.getBoundingClientRect();
   const above = r.top;
   const below = window.innerHeight - r.bottom;
   const up = side === "above";
   const room = up ? above : below;
-  return room < POPUP_ROOM && (up ? below : above) > room ? !up : up;
+  return room < needed && (up ? below : above) > room ? !up : up;
+}
+
+// The variant popup's height for `count` variants: padding, the header and
+// rows of five tiles, up to the grid's scrolling height.
+const VARIANT_TILE = 66;
+const VARIANT_GRID_MAX = 280;
+function variantPopupHeight(count: number) {
+  const rows = Math.ceil(count / 5);
+  return 20 + 17 + 8 + Math.min(rows * VARIANT_TILE + (rows - 1) * 6, VARIANT_GRID_MAX);
 }
 
 // The current variant's preview; opens a grid of the others.
@@ -238,7 +265,7 @@ function VariantButton({ choice }: { choice: VariantChoice }) {
   const current = variants.find((v) => keyOf(v) === currentKey);
 
   const open = (button: HTMLElement) => {
-    setOpensUp(popupOpensUp(button));
+    setOpensUp(popupOpensUp(button, variantPopupHeight(variants.length) + POPUP_MARGIN));
     setAnchor(button);
   };
 
@@ -287,7 +314,7 @@ function VariantButton({ choice }: { choice: VariantChoice }) {
         <Box
           role="radiogroup"
           aria-label="Variant"
-          sx={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: "6px", maxHeight: 280, overflowY: "auto" }}
+          sx={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: "6px", maxHeight: VARIANT_GRID_MAX, overflowY: "auto" }}
         >
           {variants.map((variant) => {
             const key = keyOf(variant);
