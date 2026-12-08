@@ -23,7 +23,7 @@ export default function OpenStrip() {
 
   return (
     <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: "10px", p: "10px 16px 0" }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: "10px", p: "10px 16px 8px" }}>
         <SectionTitle>Frames</SectionTitle>
         <Caption>{caption}</Caption>
         <Box sx={{ flex: 1 }} />

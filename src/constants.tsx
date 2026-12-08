@@ -5,7 +5,7 @@ export const rightDrawerWidth = 320;
 export const rightDrawerAssistantWidth = 380;
 // The frames strip along the bottom: open with thumbnails, or collapsed to a
 // rail of frame numbers.
-export const framesStripHeight = 148;
+export const framesStripHeight = 156;
 export const framesRailHeight = 48;
 export const leftDrawerWidth = 300;
 // A collapsed side panel's rail (theme.spacing(6)).
