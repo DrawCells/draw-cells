@@ -212,6 +212,7 @@ const TRACKED_ACTIONS = new Set([
   'ADD_FRAME',
   'REMOVE_FRAME',
   'REORDER_FRAMES',
+  'MOVE_SPRITE_IN_STACK',
   'SEND_SPRITES_TO_BACK',
   'BRING_SPRITES_TO_FRONT',
   'SET_CURRENT_FRAME_BACKGROUND',
@@ -778,6 +779,20 @@ export const frames = (
           ? { ...state.currentFrame, title }
           : state.currentFrame,
       };
+    }
+    case Actions.MOVE_SPRITE_IN_STACK: {
+      const { id, toIndex } = payload;
+      const sprites = [...state.currentFrame.sprites];
+      const from = sprites.findIndex((s) => s.id.toString() === id.toString());
+      const to = Math.max(0, Math.min(toIndex, sprites.length - 1));
+      if (from === -1 || from === to) return state;
+      const [moved] = sprites.splice(from, 1);
+      sprites.splice(to, 0, moved);
+      const { frames: newFrames, currentFrame: newCurrentFrame } = replaceFrame(state.frames, {
+        ...state.currentFrame,
+        sprites,
+      });
+      return { ...state, frames: newFrames, currentFrame: newCurrentFrame };
     }
     case Actions.REORDER_FRAMES: {
       const { fromIndex, toIndex } = payload;

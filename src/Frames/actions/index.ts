@@ -27,6 +27,7 @@ export const Actions = {
   ADD_FRAME: "ADD_FRAME",
   REMOVE_FRAME: "REMOVE_FRAME",
   REORDER_FRAMES: "REORDER_FRAMES",
+  MOVE_SPRITE_IN_STACK: "MOVE_SPRITE_IN_STACK",
   NEXT_FRAME: "NEXT_FRAME",
   PREV_FRAME: "PREV_FRAME",
   UPDATE_SPRITES: "UPDATE_SPRITES",
@@ -201,6 +202,13 @@ export const applyBackgroundToAllFrames = () => ({
 export const setFrameTitle = (frameId: string | number | null, title: string) => ({
   type: Actions.SET_FRAME_TITLE,
   payload: { frameId, title: title.trim() },
+});
+
+// Moves a sprite of the current frame to `toIndex` in its stacking order
+// (0 is the back), shifting the others along.
+export const moveSpriteInStack = (id: number | string, toIndex: number) => ({
+  type: Actions.MOVE_SPRITE_IN_STACK,
+  payload: { id, toIndex },
 });
 
 export const reorderFrames = (fromIndex: number, toIndex: number) => ({

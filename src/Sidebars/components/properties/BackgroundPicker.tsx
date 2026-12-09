@@ -23,7 +23,7 @@ import { useCurrentFrameBackground } from "../../../Frames/useCurrentFrameBackgr
 import State from "../../../stateInterface";
 import Icon from "../../../ui/Icon";
 import { cssVar } from "../../../ui/tokens";
-import { setLeftPanel } from "../../actions";
+import { openLeftPanel } from "../../actions";
 import { LibraryBackground, useBackgroundLibrary, useFillLibrary } from "../../useBackgroundLibrary";
 import BackgroundTile, { BackgroundTileSkeleton } from "../BackgroundTile";
 import { Row, Segmented, SliderRow } from "./controls";
@@ -304,7 +304,6 @@ function Library({
   onPick: (path: string) => void;
 }) {
   const dispatch = useDispatch();
-  const leftPanel = useSelector((state: State) => state.sidebars.activeLeftPanel);
   const scrollRef = useRef<HTMLDivElement>(null);
   useFillLibrary(library, scrollRef, true);
 
@@ -334,7 +333,7 @@ function Library({
       ) : (
         <Box component="p" sx={{ m: 0, font: `500 11px ${cssVar("font-sans")}`, color: cssVar("muted") }}>
           The full library is under{" "}
-          <LinkButton onClick={() => leftPanel !== "backgrounds" && dispatch(setLeftPanel("backgrounds"))}>
+          <LinkButton onClick={() => dispatch(openLeftPanel("library", "backgrounds"))}>
             Backgrounds
           </LinkButton>{" "}
           in the left panel.

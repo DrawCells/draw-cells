@@ -18,7 +18,7 @@ import FramesStrip from "../../Sidebars/components/frames/FramesStrip";
 import PropertiesSidebar, {
   PropertiesSidebarPlaceholder,
 } from "../../Sidebars/components/PropertiesSidebar";
-import SpritesSidebar from "../../Sidebars/components/SpritesSidebar";
+import LeftSidebar from "../../Sidebars/components/LeftSidebar";
 import State from "../../stateInterface";
 import { gridLines } from "../grid";
 import { useAutosave } from "../hooks/useAutosave";
@@ -75,7 +75,7 @@ export default function AnimationCanvasContainer() {
         >
           <CustomDragLayer />
           <AnimationCanvas />
-          <SpritesSidebar />
+          <LeftSidebar />
           <FramesStrip />
           {/* Reads the ai_agent flag, which streams in after the page shell:
               only this sidebar waits for it, not the whole editor. */}

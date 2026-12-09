@@ -3,7 +3,7 @@
 //
 // A placed sprite stores only its image's storage key. Variants live in their
 // own files, "<base> - <variant>.svg", and a sprite without variants is
-// "<base>.svg" (see SidebarSpriteWithVariants). Both the base name and the
+// "<base>.svg" (see libraryEntry). Both the base name and the
 // variant name can contain " - ", so a key can't be split reliably on its own.
 // Instead every split point gives a candidate base, and the catalogue decides
 // which one is real.
