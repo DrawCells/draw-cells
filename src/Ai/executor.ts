@@ -88,9 +88,9 @@ const clamp = (value: number, min: number, max: number) =>
 
 // A catalogue row's base_image_url is an extension-less path
 // ("sprites/Brain/Neuron"), but the storage key is the file itself. Every other
-// route onto the canvas appends the extension on the way — SpritesSection when
-// it signs a preview, SidebarSpriteWithVariants when it builds the drag payload
-// — so this does too. Without it resolveImageUrl presigns a key that does not
+// route onto the canvas appends the extension on the way — the library's
+// tiles go through libraryEntry for both the preview and the drag payload —
+// so this does too. Without it resolveImageUrl presigns a key that does not
 // exist, and the sprite lands as a blank image rather than an error.
 const IMAGE_FILE = /\.(svg|png|jpe?g|webp|gif)$/i;
 const ABSOLUTE = /^(https?:|data:|blob:|gs:|\/)/;

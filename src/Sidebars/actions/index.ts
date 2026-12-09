@@ -1,6 +1,8 @@
 export const Actions = {
   TOGGLE_SPRITES: "TOGGLE_SPRITES",
-  SET_LEFT_PANEL: "SET_LEFT_PANEL",
+  SET_LEFT_PANEL_TAB: "SET_LEFT_PANEL_TAB",
+  OPEN_LEFT_PANEL: "OPEN_LEFT_PANEL",
+  SET_LIBRARY_GROUP: "SET_LIBRARY_GROUP",
   TOGGLE_FRAMES: "TOGGLE_FRAMES",
   TOGGLE_PROPERTIES: "TOGGLE_PROPERTIES",
   SET_RIGHT_PANEL_TAB: "SET_RIGHT_PANEL_TAB",
@@ -11,7 +13,12 @@ export const Actions = {
   LOAD_SPRITES: "LOAD_SPRITES",
 };
 
-export type LeftPanel = "sprites" | "backgrounds";
+// The left sidebar's tabs: the library of things to add, or the current
+// frame's layers.
+export type LeftPanelTab = "library" | "layers";
+
+// What the library shows: illustrations, or frame backgrounds.
+export type LibraryGroup = "objects" | "backgrounds";
 
 // The right sidebar's tabs: the selection's properties, or the AI assistant.
 export type RightPanelTab = "properties" | "assistant";
@@ -20,10 +27,20 @@ export const toggleSprites = () => ({
   type: Actions.TOGGLE_SPRITES,
 });
 
-// Opens the given left-rail panel, or closes it if it is already active.
-export const setLeftPanel = (panel: LeftPanel) => ({
-  type: Actions.SET_LEFT_PANEL,
-  payload: panel,
+export const setLeftPanelTab = (tab: LeftPanelTab) => ({
+  type: Actions.SET_LEFT_PANEL_TAB,
+  payload: tab,
+});
+
+// Expands the left sidebar on a tab, and for the library, on a group.
+export const openLeftPanel = (tab: LeftPanelTab, group?: LibraryGroup) => ({
+  type: Actions.OPEN_LEFT_PANEL,
+  payload: { tab, group },
+});
+
+export const setLibraryGroup = (group: LibraryGroup) => ({
+  type: Actions.SET_LIBRARY_GROUP,
+  payload: group,
 });
 
 export const toggleFrames = () => ({

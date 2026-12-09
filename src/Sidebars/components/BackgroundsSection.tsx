@@ -11,7 +11,7 @@ import { cssVar } from "../../ui/tokens";
 import { useBackgroundLibrary, useFillLibrary } from "../useBackgroundLibrary";
 import BackgroundTile, { BackgroundTileSkeleton } from "./BackgroundTile";
 
-// The left panel's backgrounds library. Click a background to use it on the
+// The library's Backgrounds group. Click a background to use it on the
 // current frame, or drag it onto the canvas.
 function BackgroundsSection({ active }: { active: boolean }) {
   const dispatch = useDispatch();
@@ -37,9 +37,6 @@ function BackgroundsSection({ active }: { active: boolean }) {
       onScroll={library.onScroll}
       sx={{ height: "100%", overflowY: "auto", p: "12px 12px 24px", boxSizing: "border-box" }}
     >
-      <Box component="h2" sx={{ m: "2px 2px 6px", font: `600 13px ${cssVar("font-sans")}`, color: cssVar("ink") }}>
-        Backgrounds
-      </Box>
       <Box component="p" sx={{ m: "0 2px 10px", font: `500 12px/1.45 ${cssVar("font-sans")}`, color: cssVar("ink-3") }}>
         Drag a background onto the slide, or click one to use it on frame {frameNo}.
       </Box>

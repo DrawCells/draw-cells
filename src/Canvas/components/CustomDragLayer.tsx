@@ -1,5 +1,6 @@
 import { useDragLayer } from "react-dnd";
 import { useSelector } from "react-redux";
+import { LAYER_DRAG_TYPE, LayerDragPreview } from "../../Sidebars/components/LayersPanel";
 import BaseSpritePreview from "../../Sprites/BaseSpritePreview";
 import State from "../../stateInterface";
 
@@ -15,11 +16,13 @@ const layerStyles: any = {
 
 export const CustomDragLayer = () => {
   const canvasScale = useSelector((state: State) => state.canvas.scale);
-  const { itemType, isDragging, item, pointerOffset } = useDragLayer(
+  const { itemType, isDragging, item, pointerOffset, initialSourceOffset, sourceOffset } = useDragLayer(
     (monitor) => ({
       item: monitor.getItem(),
       itemType: monitor.getItemType(),
       pointerOffset: monitor.getClientOffset(),
+      initialSourceOffset: monitor.getInitialSourceClientOffset(),
+      sourceOffset: monitor.getSourceClientOffset(),
       isDragging: monitor.isDragging(),
     }),
   );
@@ -46,6 +49,20 @@ export const CustomDragLayer = () => {
   }
 
   if (!isDragging || !pointerOffset) return null;
+
+  // A layer row follows the pointer up and down from where it was picked up,
+  // staying in line with the list.
+  if (itemType === LAYER_DRAG_TYPE) {
+    if (!initialSourceOffset || !sourceOffset) return null;
+    const rowTransform = `translate(${initialSourceOffset.x}px, ${sourceOffset.y}px)`;
+    return (
+      <div style={layerStyles}>
+        <div style={{ display: "inline-block", transform: rowTransform, WebkitTransform: rowTransform }}>
+          <LayerDragPreview item={item} />
+        </div>
+      </div>
+    );
+  }
 
   // Anchor every preview to the actual mouse pointer, centered on it via the
   // element's own box, rather than the dragged source element's top-left (which

@@ -1,9 +1,10 @@
 import { PayloadAction } from "@reduxjs/toolkit";
-import { Actions, LeftPanel, RightPanelTab, SelectionTab } from "../actions";
+import { Actions, LeftPanelTab, LibraryGroup, RightPanelTab, SelectionTab } from "../actions";
 
 const initialState: SidebarsState = {
   isSpritesOpen: false,
-  activeLeftPanel: null,
+  leftPanelTab: "library",
+  libraryGroup: "objects",
   isFramesOpen: false,
   isPropertiesOpen: false,
   rightPanelTab: "properties",
@@ -21,10 +22,11 @@ const initialState: SidebarsState = {
 };
 
 export interface SidebarsState {
-  // True when any left-rail panel is open. Kept in sync with activeLeftPanel so
-  // the canvas/frames layout (which only needs a boolean) stays unchanged.
+  // Whether the left sidebar is expanded, whichever tab it shows.
   isSpritesOpen: boolean;
-  activeLeftPanel: LeftPanel | null;
+  leftPanelTab: LeftPanelTab;
+  // Kept here so the properties panel can open the backgrounds library.
+  libraryGroup: LibraryGroup;
   isFramesOpen: boolean;
   // Whether the right sidebar is expanded, whichever tab it shows.
   isPropertiesOpen: boolean;
@@ -59,15 +61,23 @@ export const sidebars = (
         ...state,
         isSpritesOpen: !state.isSpritesOpen,
       };
-    case Actions.SET_LEFT_PANEL: {
-      const nextPanel =
-        state.activeLeftPanel === action.payload ? null : action.payload;
+    case Actions.SET_LEFT_PANEL_TAB:
       return {
         ...state,
-        activeLeftPanel: nextPanel,
-        isSpritesOpen: nextPanel !== null,
+        leftPanelTab: action.payload,
       };
-    }
+    case Actions.OPEN_LEFT_PANEL:
+      return {
+        ...state,
+        isSpritesOpen: true,
+        leftPanelTab: action.payload.tab,
+        libraryGroup: action.payload.group ?? state.libraryGroup,
+      };
+    case Actions.SET_LIBRARY_GROUP:
+      return {
+        ...state,
+        libraryGroup: action.payload,
+      };
     case Actions.TOGGLE_PROPERTIES:
       return {
         ...state,

@@ -79,6 +79,20 @@ const PATHS = {
     </>
   ),
   select: <path d="M5 3l14 8-6 2-3 6z" />,
+  library: (
+    <>
+      <rect x="4" y="4" width="7" height="7" rx="1.5" />
+      <rect x="13" y="4" width="7" height="7" rx="1.5" />
+      <rect x="4" y="13" width="7" height="7" rx="1.5" />
+      <circle cx="16.5" cy="16.5" r="3.5" />
+    </>
+  ),
+  layers: (
+    <>
+      <path d="m12 3 9 5-9 5-9-5z" />
+      <path d="m3 13 9 5 9-5" />
+    </>
+  ),
   pan: (
     <>
       <path d="M8 13V5a1.5 1.5 0 0 1 3 0v6" />
