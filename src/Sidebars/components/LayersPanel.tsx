@@ -1,8 +1,9 @@
 "use client";
 
 import { Box, ButtonBase } from "@mui/material";
-import { MouseEvent, useRef } from "react";
+import { MouseEvent, useEffect, useRef } from "react";
 import { useDrag, useDrop } from "react-dnd";
+import { getEmptyImage } from "react-dnd-html5-backend";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import {
   addCurrentSprite,
@@ -21,7 +22,12 @@ import Icon from "../../ui/Icon";
 import { cssVar } from "../../ui/tokens";
 import { useSelectionTitle } from "./properties/selectionTitle";
 
-const LAYER_DRAG_TYPE = "LAYER";
+export const LAYER_DRAG_TYPE = "LAYER";
+// What a dragged layer carries; the drag layer draws it at the row's width.
+export interface LayerDragItem {
+  id: Sprite["id"];
+  width: number;
+}
 
 // The left sidebar's Layers tab: the current frame's objects, front to back.
 // Click one to select it (Shift or ⌘ adds to the selection), or drag it up or
@@ -82,23 +88,17 @@ function LayerRow({ sprite }: { sprite: Sprite }) {
   const id = sprite.id;
   const selection = useSelector((state: State) => state.frames.currentSprites);
   const isSelected = selection.some((s) => s.id.toString() === id.toString());
-  const name = useSelectionTitle([sprite]);
-
-  const image = isImageSprite(sprite) ? sprite : null;
-  const imageKey = image && isStorageKey(image.backgroundUrl) ? image.backgroundUrl.trim() : null;
-  const signed = useSignedUrls(imageKey ? [imageKey] : []);
-  const thumbSrc = imageKey ? signed[imageKey] : image ? resolveSpriteUrl(image.backgroundUrl) : "";
 
   const stackIndex = (spriteId: Sprite["id"]) =>
     store.getState().frames.currentFrame.sprites.findIndex((s) => s.id.toString() === spriteId.toString());
 
   // The whole drag is one undo step.
-  const [{ isDragging }, drag] = useDrag(
+  const [{ isDragging }, drag, preview] = useDrag(
     () => ({
       type: LAYER_DRAG_TYPE,
-      item: () => {
+      item: (): LayerDragItem => {
         dispatch(beginUndoGroup());
-        return { id };
+        return { id, width: ref.current?.offsetWidth ?? 0 };
       },
       end: () => dispatch(endUndoGroup()),
       collect: (monitor) => ({ isDragging: monitor.isDragging() }),
@@ -129,6 +129,11 @@ function LayerRow({ sprite }: { sprite: Sprite }) {
     [id],
   );
   drag(drop(ref));
+  // The browser's own snapshot of the row picks up its neighbours, so the
+  // drag layer draws the row instead (see LayerDragPreview).
+  useEffect(() => {
+    preview(getEmptyImage(), { captureDraggingState: true });
+  }, [preview]);
 
   const select = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) {
@@ -145,44 +150,92 @@ function LayerRow({ sprite }: { sprite: Sprite }) {
         onClick={select}
         aria-pressed={isSelected}
         sx={{
+          ...rowSx(isSelected),
           width: "100%",
-          height: 36,
-          px: "10px",
-          gap: "10px",
           justifyContent: "flex-start",
-          borderRadius: cssVar("radius-md"),
-          font: `${isSelected ? 600 : 500} 13px ${cssVar("font-sans")}`,
-          color: isSelected ? cssVar("brand-ink") : cssVar("ink-2"),
-          bgcolor: isSelected ? cssVar("tint") : "transparent",
           cursor: "grab",
           "&:hover": { bgcolor: isSelected ? cssVar("tint") : cssVar("hover") },
           "&.Mui-focusVisible": { outline: `2px solid ${cssVar("accent")}`, outlineOffset: -2 },
         }}
       >
-        <Box
-          component="span"
-          sx={{
-            width: 22,
-            height: 22,
-            flexShrink: 0,
-            borderRadius: "5px",
-            bgcolor: image ? "transparent" : "#EEF2F0",
-            color: cssVar("ink-3"),
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          {image ? (
-            thumbSrc ? <Box component="img" src={thumbSrc} alt="" draggable={false} sx={{ width: 22, height: 22, objectFit: "contain" }} /> : null
-          ) : (
-            <Icon name={isTextSprite(sprite) ? "text" : "arrow"} size={13} />
-          )}
-        </Box>
-        <Box component="span" sx={{ flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-          {name}
-        </Box>
+        <LayerRowBody sprite={sprite} />
       </ButtonBase>
+    </Box>
+  );
+}
+
+const rowSx = (selected: boolean) => ({
+  height: 36,
+  px: "10px",
+  gap: "10px",
+  display: "flex",
+  alignItems: "center",
+  boxSizing: "border-box" as const,
+  borderRadius: cssVar("radius-md"),
+  font: `${selected ? 600 : 500} 13px ${cssVar("font-sans")}`,
+  color: selected ? cssVar("brand-ink") : cssVar("ink-2"),
+  bgcolor: selected ? cssVar("tint") : "transparent",
+});
+
+// A layer's thumbnail and name.
+function LayerRowBody({ sprite }: { sprite: Sprite }) {
+  const name = useSelectionTitle([sprite]);
+  const image = isImageSprite(sprite) ? sprite : null;
+  const imageKey = image && isStorageKey(image.backgroundUrl) ? image.backgroundUrl.trim() : null;
+  const signed = useSignedUrls(imageKey ? [imageKey] : []);
+  const thumbSrc = imageKey ? signed[imageKey] : image ? resolveSpriteUrl(image.backgroundUrl) : "";
+
+  return (
+    <>
+      <Box
+        component="span"
+        sx={{
+          width: 22,
+          height: 22,
+          flexShrink: 0,
+          borderRadius: "5px",
+          bgcolor: image ? "transparent" : "#EEF2F0",
+          color: cssVar("ink-3"),
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        {image ? (
+          thumbSrc ? <Box component="img" src={thumbSrc} alt="" draggable={false} sx={{ width: 22, height: 22, objectFit: "contain" }} /> : null
+        ) : (
+          <Icon name={isTextSprite(sprite) ? "text" : "arrow"} size={13} />
+        )}
+      </Box>
+      <Box component="span" sx={{ flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        {name}
+      </Box>
+    </>
+  );
+}
+
+// The row under the pointer while a layer is dragged: just that layer, lifted
+// off the list. Drawn by the canvas's drag layer.
+export function LayerDragPreview({ item }: { item: LayerDragItem }) {
+  const sprite = useSelector((state: State) =>
+    state.frames.currentFrame.sprites.find((s) => s.id.toString() === item.id.toString()),
+  );
+  const selected = useSelector((state: State) =>
+    state.frames.currentSprites.some((s) => s.id.toString() === item.id.toString()),
+  );
+  if (!sprite) return null;
+  return (
+    <Box
+      sx={{
+        ...rowSx(selected),
+        width: item.width || 240,
+        bgcolor: selected ? cssVar("tint") : cssVar("surface"),
+        border: `1px solid ${cssVar("line-accent")}`,
+        boxShadow: cssVar("shadow-menu"),
+        cursor: "grabbing",
+      }}
+    >
+      <LayerRowBody sprite={sprite} />
     </Box>
   );
 }
