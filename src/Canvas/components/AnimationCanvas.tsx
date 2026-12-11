@@ -45,7 +45,6 @@ import { cssVar } from "../../ui/tokens";
 import ContextMenu from "./ContextMenu";
 import FrameBackdrop from "./FrameBackdrop";
 import ObjectToolbar, { ROTATE_ANCHOR_OFFSET } from "./ObjectToolbar";
-import { FeatureFlagListener } from "../../FeatureFlags/FeatureGate";
 import { CustomDragLayer } from "./CustomDragLayer";
 
 export default function AnimationCanvasContainer() {
@@ -175,8 +174,6 @@ function AnimationCanvas() {
   useEffect(() => {
     if (!tools.objectsInteractive) setCursor("default");
   }, [tools.objectsInteractive]);
-  // The floating toolbar over the selection, behind the object_toolbar flag.
-  const [objectToolbar, setObjectToolbar] = useState(false);
 
   // STYLING
   // Percentages resolve against #editor-workspace (the card's body row), not
@@ -463,20 +460,17 @@ function AnimationCanvas() {
                         }}
                         anchorDragBoundFunc={snapping.snapAnchor}
                         onTransformEnd={editing.onTransformEnd}
-                        // With the object toolbar, the rotate handle hangs
-                        // below the selection and leaves the space above to it.
-                        {...(objectToolbar && {
-                          rotateAnchorAngle: 180,
-                          rotateAnchorOffset: ROTATE_ANCHOR_OFFSET,
-                        })}
+                        // The rotate handle hangs below the selection and
+                        // leaves the space above to the object toolbar.
+                        rotateAnchorAngle={180}
+                        rotateAnchorOffset={ROTATE_ANCHOR_OFFSET}
                       />
                     )}
                   </Layer>
                 </Stage>
               </React.Suspense>
               )}
-              <FeatureFlagListener flag="object_toolbar" onChange={setObjectToolbar} />
-              {viewport.stageReady && objectToolbar && (
+              {viewport.stageReady && (
                 <ObjectToolbar shapeRefs={editing.shapeRefs} trRef={editing.trRef} />
               )}
             </div>
