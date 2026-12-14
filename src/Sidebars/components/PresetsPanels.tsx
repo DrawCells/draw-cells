@@ -1,10 +1,15 @@
 "use client";
 
 import { Box, ButtonBase } from "@mui/material";
-import { ReactNode } from "react";
+import { ReactNode, useEffect } from "react";
 import { useDrag } from "react-dnd";
+import { getEmptyImage } from "react-dnd-html5-backend";
+import { useSelector } from "react-redux";
+import { arrowGeometry } from "../../helpers";
+import { canvasFontFamily } from "../../Sprites/fonts";
+import State from "../../stateInterface";
 import { cssVar } from "../../ui/tokens";
-import { PRESET_DRAG_TYPE, PresetDragItem, PresetId, TEXT_PRESETS } from "../presets";
+import { PRESET_DRAG_TYPE, PresetDragItem, PresetId, presetSprite, TEXT_PRESETS } from "../presets";
 import { usePlacePreset } from "../usePlacePreset";
 
 const FONT_STACK = {
@@ -67,7 +72,8 @@ function Intro({ children }: { children: ReactNode }) {
 }
 
 // A preset: a click adds it in the middle of the slide, a drag drops it
-// under the pointer (see useSidebarDrop).
+// under the pointer (see useSidebarDrop). The drag shows PresetDragPreview
+// in place of the browser's picture of the tile.
 function PresetButton({
   preset,
   label,
@@ -80,10 +86,13 @@ function PresetButton({
   children: ReactNode;
 }) {
   const place = usePlacePreset();
-  const [, drag] = useDrag(
+  const [, drag, preview] = useDrag(
     () => ({ type: PRESET_DRAG_TYPE, item: { preset } satisfies PresetDragItem }),
     [preset],
   );
+  useEffect(() => {
+    preview(getEmptyImage(), { captureDraggingState: true });
+  }, [preview]);
 
   return (
     <ButtonBase
@@ -107,5 +116,52 @@ function PresetButton({
     >
       {children}
     </ButtonBase>
+  );
+}
+
+// What follows the pointer while a preset is dragged: the text or arrow as it
+// will land, at the canvas's zoom, centred on the pointer as the drop is.
+export function PresetDragPreview({ preset }: { preset: PresetId }) {
+  const scale = useSelector((state: State) => state.canvas.scale);
+  const sprite = presetSprite(preset, { x: 0, y: 0 });
+  const width = sprite.width * scale;
+  const height = sprite.height * scale;
+
+  if (sprite.kind === "arrow") {
+    const { strokeWidth, pointerWidth, pointerLength } = arrowGeometry(width, height);
+    const mid = height / 2;
+    const colour = sprite.stroke || "#000000";
+    return (
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ display: "block", overflow: "visible", opacity: 0.85 }} aria-hidden="true">
+        <line x1={0} y1={mid} x2={width - pointerLength} y2={mid} stroke={colour} strokeWidth={strokeWidth} />
+        <polygon
+          points={`${width - pointerLength},${mid - pointerWidth / 2} ${width},${mid} ${width - pointerLength},${mid + pointerWidth / 2}`}
+          fill={colour}
+          stroke={colour}
+          strokeWidth={strokeWidth}
+        />
+      </svg>
+    );
+  }
+
+  if (sprite.kind !== "text") return null;
+  return (
+    <Box
+      sx={{
+        width,
+        height,
+        display: "flex",
+        alignItems: "center",
+        boxSizing: "border-box",
+        outline: `1px dashed ${cssVar("accent")}`,
+        bgcolor: "rgba(255,255,255,.7)",
+        opacity: 0.9,
+        whiteSpace: "nowrap",
+        font: `${(sprite.fontStyle ?? "").includes("bold") ? 700 : 400} ${sprite.fontSize * scale}px/1 ${canvasFontFamily(sprite.fontFamily)}`,
+        color: sprite.fill || "#000000",
+      }}
+    >
+      {sprite.text}
+    </Box>
   );
 }
