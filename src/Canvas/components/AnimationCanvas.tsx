@@ -23,7 +23,6 @@ import State from "../../stateInterface";
 import { gridLines } from "../grid";
 import { useAutosave } from "../hooks/useAutosave";
 import { useCanvasShortcuts } from "../hooks/useCanvasShortcuts";
-import { useCanvasTools } from "../hooks/useCanvasTools";
 import { useCanvasViewport } from "../hooks/useCanvasViewport";
 import { useContextMenu } from "../hooks/useContextMenu";
 import { useDragSelect } from "../hooks/useDragSelect";
@@ -32,21 +31,20 @@ import { useGridSettingsStorage } from "../hooks/useGridSettingsStorage";
 import { useGridSnapping } from "../hooks/useGridSnapping";
 import { useMissingThumbnails } from "../hooks/useMissingThumbnails";
 import { useOpenAssistantFromUrl } from "../hooks/useOpenAssistantFromUrl";
+import { usePanning } from "../hooks/usePanning";
 import { usePresentationLoader } from "../hooks/usePresentationLoader";
 import { useSidebarDrop } from "../hooks/useSidebarDrop";
 import { useSpriteEditing } from "../hooks/useSpriteEditing";
-import CanvasArrow from "../../Sprites/CanvasArrow";
-import { arrowFromPoints } from "../tools";
 import CanvasControls from "./CanvasControls";
-import CanvasToolbar from "./CanvasToolbar";
 import CanvasSpriteNode from "./CanvasSpriteNode";
-import Icon from "../../ui/Icon";
 import { cssVar } from "../../ui/tokens";
 import ContextMenu from "./ContextMenu";
+import DeleteToast from "./DeleteToast";
 import FrameBackdrop from "./FrameBackdrop";
 import ObjectToolbar, { ROTATE_ANCHOR_OFFSET } from "./ObjectToolbar";
 import { FeatureFlagListener } from "../../FeatureFlags/FeatureGate";
 import { CustomDragLayer } from "./CustomDragLayer";
+import PropertiesBar from "./PropertiesBar";
 
 export default function AnimationCanvasContainer() {
   const isAiBusy = useSelector((state: State) => state.sidebars.isAiBusy);
@@ -136,10 +134,6 @@ function AnimationCanvas() {
   const canvasWidth = useSelector((state: State) => state.canvas.width);
   const canvasHeight = useSelector((state: State) => state.canvas.height);
   const showGrid = useSelector((state: State) => state.canvas.showGrid);
-  const frameNo = useSelector(
-    (state: State) =>
-      state.frames.frames.findIndex((f) => f.id === state.frames.currentFrame.id) + 1,
-  );
   const gridSize = useSelector((state: State) => state.canvas.gridSize);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -164,13 +158,13 @@ function AnimationCanvas() {
   const snapping = useGridSnapping(editing.trRef);
   const dragSelect = useDragSelect({ stageRef, viewportRef });
   const contextMenu = useContextMenu(stageRef);
-  const { drop, backgroundDrag } = useSidebarDrop(stageRef);
-  const tools = useCanvasTools({ stageRef, scrollContainerRef });
+  const drop = useSidebarDrop(stageRef);
+  const tools = usePanning(scrollContainerRef);
   useCanvasShortcuts();
 
-  // The pointer shape over a sprite, for the Select tool.
+  // The pointer shape over a sprite.
   const [cursor, setCursor] = useState("default");
-  // Other tools stop objects taking the mouse, so the cursor a sprite last
+  // Holding Space stops objects taking the mouse, so the cursor a sprite last
   // set would linger.
   useEffect(() => {
     if (!tools.objectsInteractive) setCursor("default");
@@ -196,10 +190,6 @@ function AnimationCanvas() {
     transition: "all 0.3s ease-out",
   };
 
-  const draftArrow = tools.arrowDraft
-    ? arrowFromPoints(tools.arrowDraft.start, tools.arrowDraft.end)
-    : null;
-
   // LOADING SCREEN
   if (isLoading) {
     return <CircularProgress />;
@@ -219,42 +209,6 @@ function AnimationCanvas() {
           overflow: "hidden",
         }}
       >
-        {backgroundDrag.active && (
-          // Shows where a background from the left panel can be dropped.
-          <Box
-            aria-hidden
-            sx={{
-              position: "absolute",
-              inset: "10px",
-              zIndex: 8,
-              borderRadius: "10px",
-              border: "2px dashed #2E7D5B",
-              bgcolor: backgroundDrag.over ? "rgba(227,241,233,.85)" : "rgba(244,250,246,.55)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              pointerEvents: "none",
-            }}
-          >
-            <Box
-              component="span"
-              sx={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 1,
-                p: "10px 16px",
-                borderRadius: "999px",
-                bgcolor: "#1C3A2D",
-                color: "#fff",
-                font: `600 14px ${cssVar("font-sans")}`,
-                boxShadow: "0 8px 20px rgba(23,34,29,.25)",
-              }}
-            >
-              <Icon name="frame" size={16} />
-              Drop to set background for frame {frameNo}
-            </Box>
-          </Box>
-        )}
         <ContextMenu
           menuState={contextMenu.menuState}
           setMenuState={contextMenu.setMenuState}
@@ -320,7 +274,7 @@ function AnimationCanvas() {
                   // x/y are set by positionStage from the scroll position.
                   scale={{ x: scale, y: scale }}
                 >
-                  {/* With any tool but Select, the stage takes every press
+                  {/* While Space is held the stage takes every press, to pan,
                       and objects can't be picked up or dragged. */}
                   <Layer listening={tools.objectsInteractive}>
                     <Rect
@@ -437,20 +391,6 @@ function AnimationCanvas() {
                         listening={false}
                       />
                     )}
-                    {draftArrow && (
-                      // The arrow being drawn with the Arrow tool.
-                      <CanvasArrow
-                        x={draftArrow.position.x}
-                        y={draftArrow.position.y}
-                        width={draftArrow.width}
-                        height={draftArrow.height}
-                        rotation={draftArrow.rotation}
-                        offsetX={draftArrow.width / 2}
-                        offsetY={draftArrow.height / 2}
-                        stroke="#000000"
-                        listening={false}
-                      />
-                    )}
                     {selectedSprites.length > 0 && (
                       <Transformer
                         ref={editing.trRef}
@@ -483,7 +423,32 @@ function AnimationCanvas() {
           </div>
         </div>
       </div>
-      <CanvasToolbar mode={tools.mode} />
+      {sprites?.length === 0 && (
+        // An empty frame says where things come from. Doesn't take the mouse.
+        <Box
+          aria-hidden
+          sx={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "6px",
+            pointerEvents: "none",
+            zIndex: 1,
+          }}
+        >
+          <Box component="p" sx={{ m: 0, font: `700 18px ${cssVar("font-display")}`, color: cssVar("ink") }}>
+            Blank frame
+          </Box>
+          <Box component="p" sx={{ m: 0, font: `500 13px ${cssVar("font-sans")}`, color: cssVar("muted") }}>
+            Add illustrations, text or arrows from the left panel
+          </Box>
+        </Box>
+      )}
+      <PropertiesBar />
+      <DeleteToast />
       <CanvasControls onFit={viewport.fitToScreen} />
     </div>
   );

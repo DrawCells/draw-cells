@@ -29,8 +29,9 @@ export const MAX_BACKGROUND_DIM = 80;
 // A tile's width with Tile, in canvas units.
 export const BACKGROUND_TILE_WIDTH = 200;
 
+// The preset colours. Plain white isn't one: it's no background ("None"),
+// which Clear goes back to.
 export const BACKGROUND_COLOURS: { name: string; value: string }[] = [
-  { name: "White", value: "#FFFFFF" },
   { name: "Mist", value: "#F2F5F4" },
   { name: "Cream", value: "#FBF7EE" },
   { name: "Ice", value: "#EEF4FA" },
@@ -114,10 +115,15 @@ export function backgroundName(key: string): string {
   return words ? words[0].toUpperCase() + words.slice(1) : "Background";
 }
 
+// Whether a frame has no background: plain white, no image.
+export const isNoBackground = (bg: FrameBackground) =>
+  !bg.url && (bg.color ?? DEFAULT_BACKGROUND_COLOR).toUpperCase() === DEFAULT_BACKGROUND_COLOR;
+
 // What the panels call a frame's background: the image's name, the colour's
-// name, or "Custom" for a colour picked by hand.
+// name, "Custom" for a colour picked by hand, or "None".
 export function backgroundLabel(bg: FrameBackground): string {
   if (bg.url) return backgroundName(bg.url);
+  if (isNoBackground(bg)) return "None";
   const color = (bg.color ?? DEFAULT_BACKGROUND_COLOR).toUpperCase();
   return BACKGROUND_COLOURS.find((c) => c.value === color)?.name ?? "Custom";
 }

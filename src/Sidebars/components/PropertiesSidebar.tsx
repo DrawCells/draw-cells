@@ -1,52 +1,49 @@
 "use client";
 
-import { Box, ButtonBase, Tooltip, useTheme } from '@mui/material';
+import { Box } from '@mui/material';
 import { useDispatch, useSelector } from 'react-redux';
 import ChatPanel from '../../Ai/components/ChatPanel';
-import { rightDrawerAssistantWidth, rightDrawerWidth } from '../../constants';
+import { panelRailWidth, rightPanelAssistantWidth, rightPanelWidth } from '../../constants';
 import { useFeatureFlag } from '../../FeatureFlags/FeatureFlagsProvider';
 import State from '../../stateInterface';
 import Icon from '../../ui/Icon';
 import { cssVar } from '../../ui/tokens';
-import { openRightPanel, RightPanelTab, setRightPanelTab, toggleProperties } from '../actions';
-import { Segmented } from './properties/controls';
+import { RightPanelTab, toggleRightPanel } from '../actions';
 import NothingSelectedPanel from './properties/NothingSelectedPanel';
 import SelectionPanel from './properties/SelectionPanel';
 import { useSelection } from './properties/useSelection';
 import RailButton from './RailButton';
 
+const sidebarSx = {
+  position: 'absolute',
+  top: 0,
+  right: 0,
+  height: '100%',
+  bgcolor: cssVar('surface'),
+  borderLeft: `1px solid ${cssVar('line')}`,
+  overflow: 'hidden',
+  display: 'flex',
+} as const;
+
 // Stands in for PropertiesSidebar while the feature flags stream in (they
 // decide whether it has an Assistant tab). Same box, no contents, so nothing
 // shifts when the real sidebar replaces it.
 export function PropertiesSidebarPlaceholder() {
-  const theme = useTheme()
   const isOpen = useSelector((state: State) => state.sidebars.isPropertiesOpen)
-  const railWidth = parseInt(theme.spacing(6).replace('px', ''))
-
   return (
     <Box
       aria-busy="true"
-      sx={{
-        position: 'absolute',
-        top: 0,
-        right: 0,
-        height: '100%',
-        width: isOpen ? rightDrawerWidth : railWidth,
-        bgcolor: cssVar('surface'),
-        borderLeft: `1px solid ${cssVar('line')}`,
-        zIndex: 5,
-      }}
+      sx={{...sidebarSx, width: panelRailWidth + (isOpen ? rightPanelWidth : 0), zIndex: 5}}
     />
   )
 }
 
-// The right sidebar. Collapsed it is a narrow rail with one icon per tab;
-// expanded it shows a collapse chevron beside the tab selector. With the
-// ai_agent flag off there is no Assistant tab: one icon, and a plain heading in
-// place of the tabs.
+// The right sidebar: the open tab's panel, and a rail with an icon per tab
+// along the window's edge that always shows. An icon opens its tab, or closes
+// the panel when its tab is open. With the ai_agent flag off there is no
+// Assistant tab.
 export default function PropertiesSidebar() {
   const dispatch = useDispatch()
-  const theme = useTheme()
   const isOpen = useSelector((state: State) => state.sidebars.isPropertiesOpen)
   const storedTab = useSelector((state: State) => state.sidebars.rightPanelTab)
   const isAiBusy = useSelector((state: State) => state.sidebars.isAiBusy)
@@ -55,114 +52,73 @@ export default function PropertiesSidebar() {
   // chat's stop button stays reachable, so it holds the Assistant tab: the
   // properties would otherwise let edits land in the middle of the turn.
   const tab: RightPanelTab = !isAiAgentEnabled ? 'properties' : isAiBusy ? 'assistant' : storedTab
-
-  // Matches the canvas's right margin, so the collapsed rail never covers it.
-  const railWidth = parseInt(theme.spacing(6).replace('px', ''))
-  const openWidth = tab === 'assistant' ? rightDrawerAssistantWidth : rightDrawerWidth
+  const panelWidth = tab === 'assistant' ? rightPanelAssistantWidth : rightPanelWidth
 
   return (
     <Box
       sx={{
-        position: 'absolute',
-        top: 0,
-        right: 0,
-        height: '100%',
-        width: isOpen ? openWidth : railWidth,
+        ...sidebarSx,
+        width: panelRailWidth + (isOpen ? panelWidth : 0),
         transition: 'width 0.3s ease-out',
-        bgcolor: cssVar('surface'),
-        borderLeft: `1px solid ${cssVar('line')}`,
+        // The panel comes before the rail, so while closed it overflows off
+        // the left and the rail stays in view along the edge.
+        justifyContent: 'flex-end',
         // The workspace lock sits at 1300.
         zIndex: isAiAgentEnabled && isAiBusy ? 1301 : 5,
-        overflow: 'hidden',
       }}
     >
-      {!isOpen && (
-        <Box sx={{display: 'flex', flexDirection: 'column', alignItems: 'center', pt: '10px', gap: 0.5}}>
-          <RailButton
-            title="Properties"
-            icon={<Icon name="sliders" size={18} />}
-            active={tab === 'properties'}
-            disabled={isAiBusy && isAiAgentEnabled}
-            onClick={() => dispatch(openRightPanel('properties'))}
-            tooltipPlacement="left"
-          />
-          {isAiAgentEnabled && (
-            <RailButton
-              title="Assistant"
-              icon={<Icon name="sparkle" size={18} />}
-              active={tab === 'assistant'}
-              onClick={() => dispatch(openRightPanel('assistant'))}
-              tooltipPlacement="left"
-            />
-          )}
-        </Box>
-      )}
-
-      {/* Stays mounted while collapsed: the chat keeps its conversation in
+      {/* Stays mounted while closed: the chat keeps its conversation in
           component state. */}
       <Box
         sx={{
-          height: '100%',
-          width: openWidth,
-          display: isOpen ? 'flex' : 'none',
+          width: panelWidth,
+          flexShrink: 0,
+          display: 'flex',
           flexDirection: 'column',
           minHeight: 0,
+          borderRight: `1px solid ${cssVar('hairline')}`,
         }}
       >
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 0.5,
-            p: '10px 12px 10px 8px',
-            minHeight: 54,
-            boxSizing: 'border-box',
-            borderBottom: `1px solid ${cssVar('hairline')}`,
-            flexShrink: 0,
-          }}
-        >
-          <Tooltip title="Collapse panel" placement="bottom">
-            <ButtonBase
-              aria-label="Collapse right panel"
-              onClick={() => dispatch(toggleProperties())}
-              sx={{
-                width: 30,
-                height: 30,
-                flexShrink: 0,
-                borderRadius: cssVar('radius-md'),
-                color: cssVar('ink-3'),
-                '&:hover': {bgcolor: cssVar('hover'), color: cssVar('ink')},
-                '&.Mui-focusVisible': {outline: `2px solid ${cssVar('accent')}`, outlineOffset: 1},
-              }}
-            >
-              <Icon name="chevron-right" size={16} />
-            </ButtonBase>
-          </Tooltip>
-          {isAiAgentEnabled ? (
-            <Segmented
-              role="tablist"
-              ariaLabel="Right panel"
-              value={tab}
-              onChange={(value: RightPanelTab) => dispatch(setRightPanelTab(value))}
-              options={[
-                {value: 'properties', label: 'Properties', icon: <Icon name="sliders" size={14} />, disabled: isAiBusy},
-                {value: 'assistant', label: 'Assistant', icon: <Icon name="sparkle" size={14} />},
-              ]}
-            />
-          ) : (
-            <Box component="h2" sx={{m: 0, pl: 0.5, font: `600 14px ${cssVar('font-sans')}`, color: cssVar('ink')}}>
-              Properties
-            </Box>
-          )}
-        </Box>
-        <Box sx={{flexGrow: 1, minHeight: 0, display: 'flex', flexDirection: 'column'}}>
-          {isOpen && tab === 'properties' && <PropertiesPanel />}
-          {isAiAgentEnabled && (
-            <Box sx={{height: '100%', display: tab === 'assistant' ? 'block' : 'none'}}>
-              <ChatPanel />
-            </Box>
-          )}
-        </Box>
+        {isOpen && tab === 'properties' && <PropertiesPanel />}
+        {isAiAgentEnabled && (
+          <Box sx={{height: '100%', display: tab === 'assistant' ? 'block' : 'none'}}>
+            <ChatPanel />
+          </Box>
+        )}
+      </Box>
+      <Box
+        component="nav"
+        aria-label="Right panel"
+        sx={{
+          width: panelRailWidth,
+          flexShrink: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 0.5,
+          py: '10px',
+          boxSizing: 'border-box',
+        }}
+      >
+        <RailButton
+          title="Properties"
+          icon={<Icon name="sliders" size={18} />}
+          active={isOpen && tab === 'properties'}
+          disabled={isAiBusy && isAiAgentEnabled}
+          onClick={() => dispatch(toggleRightPanel('properties'))}
+          tooltipPlacement="left"
+        />
+        {isAiAgentEnabled && (
+          <RailButton
+            title="Assistant"
+            icon={<Icon name="sparkle" size={18} />}
+            active={isOpen && tab === 'assistant'}
+            // Closing it mid-turn would hide the stop button.
+            disabled={isAiBusy && isOpen}
+            onClick={() => dispatch(toggleRightPanel('assistant'))}
+            tooltipPlacement="left"
+          />
+        )}
       </Box>
     </Box>
   );

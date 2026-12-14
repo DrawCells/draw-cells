@@ -1,10 +1,11 @@
 "use client";
 
-import { IconButton, Tooltip } from "@mui/material";
+import { ButtonBase, Tooltip } from "@mui/material";
 import { ReactElement } from "react";
+import { cssVar } from "../../ui/tokens";
 
-// An icon on a sidebar's narrow rail that opens one of its panels. The active
-// one is tinted so the rail shows which panel is (or will be) open.
+// An icon on a sidebar's rail. It opens its tab's panel, or closes the panel
+// when that tab is the one open; the open tab's icon is tinted.
 export default function RailButton({
   title,
   icon,
@@ -24,18 +25,24 @@ export default function RailButton({
     <Tooltip title={title} placement={tooltipPlacement}>
       {/* The span keeps the tooltip working while the button is disabled. */}
       <span style={{ display: "inline-flex" }}>
-        <IconButton
+        <ButtonBase
           onClick={onClick}
           disabled={disabled}
           aria-label={title}
+          aria-pressed={active}
           sx={{
-            borderRadius: 1.5,
-            color: active ? "primary.main" : "text.secondary",
-            bgcolor: active ? "action.selected" : "transparent",
+            width: 36,
+            height: 36,
+            borderRadius: cssVar("radius-md"),
+            color: active ? cssVar("brand-ink") : cssVar("ink-3"),
+            bgcolor: active ? cssVar("tint") : "transparent",
+            "&:hover": active ? undefined : { bgcolor: "#EEF2F0", color: cssVar("ink") },
+            "&.Mui-disabled": { opacity: 0.45 },
+            "&.Mui-focusVisible": { outline: `2px solid ${cssVar("accent")}`, outlineOffset: 1 },
           }}
         >
           {icon}
-        </IconButton>
+        </ButtonBase>
       </span>
     </Tooltip>
   );

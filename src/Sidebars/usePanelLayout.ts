@@ -2,10 +2,10 @@ import { useSelector } from "react-redux";
 import {
   framesRailHeight,
   framesStripHeight,
-  leftDrawerWidth,
+  leftPanelWidth,
   panelRailWidth,
-  rightDrawerAssistantWidth,
-  rightDrawerWidth,
+  rightPanelAssistantWidth,
+  rightPanelWidth,
 } from "../constants";
 import State from "../stateInterface";
 
@@ -19,12 +19,10 @@ export function usePanelLayout() {
   const isFramesOpen = useSelector((state: State) => state.sidebars.isFramesOpen);
 
   return {
-    leftWidth: isLeftOpen ? leftDrawerWidth : panelRailWidth,
-    rightWidth: isRightOpen
-      ? rightPanelTab === "assistant"
-        ? rightDrawerAssistantWidth
-        : rightDrawerWidth
-      : panelRailWidth,
+    leftWidth: panelRailWidth + (isLeftOpen ? leftPanelWidth : 0),
+    rightWidth:
+      panelRailWidth +
+      (isRightOpen ? (rightPanelTab === "assistant" ? rightPanelAssistantWidth : rightPanelWidth) : 0),
     framesHeight: isFramesOpen ? framesStripHeight : framesRailHeight,
   };
 }
