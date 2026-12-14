@@ -1,7 +1,7 @@
 "use client";
 
 import { Box, ButtonBase } from "@mui/material";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { applyBackgroundToAllFrames, setCurrentFrameBackground } from "../../../Frames/actions";
 import {
@@ -26,7 +26,7 @@ import Icon from "../../../ui/Icon";
 import { cssVar } from "../../../ui/tokens";
 import { LibraryBackground, useBackgroundLibrary, useFillLibrary } from "../../useBackgroundLibrary";
 import BackgroundTile, { BackgroundTileSkeleton } from "../BackgroundTile";
-import { Row, Segmented, SliderRow } from "./controls";
+import { CustomColourSwatch, Row, Segmented, SliderRow, swatchSx } from "./controls";
 
 type Tab = "colours" | "library";
 
@@ -269,20 +269,8 @@ export function BackgroundSwatch({
   );
 }
 
-const swatchSx = (color: string, selected: boolean) => ({
-  width: 24,
-  height: 24,
-  borderRadius: "50%",
-  bgcolor: color,
-  border: "2px solid #fff",
-  boxShadow: `0 0 0 ${selected ? `2px ${cssVar("accent")}` : "1px #D5DCD8"}`,
-  "&.Mui-focusVisible": { outline: `2px solid ${cssVar("accent")}`, outlineOffset: 3 },
-});
-
 // The preset colours and a custom one. Clicking the current preset again
-// clears the background; clicking the custom one opens the native picker, to
-// change it. The custom colour commits when the picker closes, so trying
-// colours out is one undo step.
+// clears the background.
 function Colours({
   background,
   onPick,
@@ -295,17 +283,6 @@ function Colours({
   const current = background.url ? null : (background.color ?? DEFAULT_BACKGROUND_COLOR).toUpperCase();
   const isPreset = BACKGROUND_COLOURS.some((c) => c.value === current);
   const custom = current && !isPreset && current !== DEFAULT_BACKGROUND_COLOR ? current : null;
-  const inputRef = useRef<HTMLInputElement>(null);
-  const onPickRef = useRef(onPick);
-  onPickRef.current = onPick;
-
-  useEffect(() => {
-    const input = inputRef.current;
-    if (!input) return;
-    const onChange = () => onPickRef.current(input.value);
-    input.addEventListener("change", onChange);
-    return () => input.removeEventListener("change", onChange);
-  }, []);
 
   return (
     <Box role="group" aria-label="Background colour" sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
@@ -319,39 +296,7 @@ function Colours({
           sx={swatchSx(c.value, current === c.value)}
         />
       ))}
-      <ButtonBase
-        aria-pressed={!!custom}
-        aria-label={custom ? `Custom colour ${custom}` : "Custom colour"}
-        title={custom ?? "Custom colour"}
-        onClick={() => {
-          const input = inputRef.current;
-          if (!input) return;
-          input.value = (custom ?? current ?? DEFAULT_BACKGROUND_COLOR).toLowerCase();
-          input.click();
-        }}
-        sx={
-          custom
-            ? swatchSx(custom, true)
-            : {
-                width: 24,
-                height: 24,
-                borderRadius: "50%",
-                border: "1.5px dashed #B9C4BE",
-                bgcolor: "#fff",
-                color: cssVar("muted"),
-                "&.Mui-focusVisible": { outline: `2px solid ${cssVar("accent")}`, outlineOffset: 3 },
-              }
-        }
-      >
-        {!custom && <Icon name="plus" size={11} strokeWidth={2.6} />}
-      </ButtonBase>
-      <input
-        ref={inputRef}
-        type="color"
-        tabIndex={-1}
-        aria-hidden
-        style={{ position: "absolute", width: 0, height: 0, opacity: 0, pointerEvents: "none" }}
-      />
+      <CustomColourSwatch custom={custom} start={current ?? DEFAULT_BACKGROUND_COLOR} onPick={onPick} />
     </Box>
   );
 }

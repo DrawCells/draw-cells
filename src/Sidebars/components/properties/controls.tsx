@@ -510,3 +510,80 @@ export function SliderRow({
     </Box>
   );
 }
+
+// A round colour swatch, as in the colour rows.
+export const swatchSx = (color: string, selected: boolean) => ({
+  width: 24,
+  height: 24,
+  borderRadius: "50%",
+  bgcolor: color,
+  border: "2px solid #fff",
+  boxShadow: `0 0 0 ${selected ? `2px ${cssVar("accent")}` : "1px #D5DCD8"}`,
+  "&.Mui-focusVisible": { outline: `2px solid ${cssVar("accent")}`, outlineOffset: 3 },
+});
+
+// The last swatch in a row of preset colours: a dashed plus, or the custom
+// colour in use (`custom`), selected. It opens the browser's colour picker
+// on `start`, and the colour commits when the picker closes, so trying
+// colours out is one undo step.
+export function CustomColourSwatch({
+  custom,
+  start,
+  onPick,
+}: {
+  custom: string | null;
+  start: string;
+  onPick: (hex: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const onPickRef = useRef(onPick);
+  onPickRef.current = onPick;
+
+  // The native change event fires once, when the picker closes; React's
+  // onChange fires on every move.
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    const onChange = () => onPickRef.current(input.value.toUpperCase());
+    input.addEventListener("change", onChange);
+    return () => input.removeEventListener("change", onChange);
+  }, []);
+
+  return (
+    <>
+      <ButtonBase
+        aria-pressed={!!custom}
+        aria-label={custom ? `Custom colour ${custom}` : "Custom colour"}
+        title={custom ?? "Custom colour"}
+        onClick={() => {
+          const input = inputRef.current;
+          if (!input) return;
+          input.value = (custom ?? start).toLowerCase();
+          input.click();
+        }}
+        sx={
+          custom
+            ? swatchSx(custom, true)
+            : {
+                width: 24,
+                height: 24,
+                borderRadius: "50%",
+                border: "1.5px dashed #B9C4BE",
+                bgcolor: "#fff",
+                color: cssVar("muted"),
+                "&.Mui-focusVisible": { outline: `2px solid ${cssVar("accent")}`, outlineOffset: 3 },
+              }
+        }
+      >
+        {!custom && <Icon name="plus" size={11} strokeWidth={2.6} />}
+      </ButtonBase>
+      <input
+        ref={inputRef}
+        type="color"
+        tabIndex={-1}
+        aria-hidden
+        style={{ position: "absolute", width: 0, height: 0, opacity: 0, pointerEvents: "none" }}
+      />
+    </>
+  );
+}

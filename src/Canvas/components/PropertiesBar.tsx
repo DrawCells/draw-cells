@@ -8,7 +8,7 @@ import { getFrameLabel, isArrowSprite, isImageSprite, isTextSprite, TextSprite }
 import { useCurrentFrameBackground } from "../../Frames/useCurrentFrameBackground";
 import { setSelectionTab } from "../../Sidebars/actions";
 import { BackgroundChoices, BackgroundSettings, BackgroundSwatch } from "../../Sidebars/components/properties/BackgroundPicker";
-import { OptionTile } from "../../Sidebars/components/properties/controls";
+import { CustomColourSwatch, OptionTile, swatchSx } from "../../Sidebars/components/properties/controls";
 import { useSelectionTitle } from "../../Sidebars/components/properties/selectionTitle";
 import { Selection, useSelection } from "../../Sidebars/components/properties/useSelection";
 import { useVariantChoice, VariantChoice, VariantPreview } from "../../Sidebars/components/properties/VariantSection";
@@ -396,10 +396,12 @@ function Dropdown({
   );
 }
 
-// A text's or an arrow's colour: the current one, and the palette below.
+// A text's or an arrow's colour: the current one, and the palette below with
+// a custom colour at the end.
 function ColourDropdown({ value, onPick }: { value: string; onPick: (hex: string) => void }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const current = value.toUpperCase();
+  const custom = PALETTE.some(([, hex]) => hex === current) ? null : current;
   return (
     <>
       <Tooltip title="Colour">
@@ -416,32 +418,31 @@ function ColourDropdown({ value, onPick }: { value: string; onPick: (hex: string
         slotProps={{ paper: { sx: { ...menuPaperSx, minWidth: 0 } } }}
       >
         <MenuHeading>Colour</MenuHeading>
-        <Box role="radiogroup" aria-label="Colour" sx={{ display: "flex", gap: 1, p: "2px 6px 6px" }}>
+        <Box role="group" aria-label="Colour" sx={{ display: "flex", alignItems: "center", gap: 1, p: "2px 6px 6px" }}>
           {PALETTE.map(([name, hex]) => {
             const selected = hex === current;
             return (
               <Tooltip key={hex} title={name}>
                 <ButtonBase
-                  role="radio"
-                  aria-checked={selected}
+                  aria-pressed={selected}
                   aria-label={name}
                   onClick={() => {
                     onPick(hex);
                     setAnchor(null);
                   }}
-                  sx={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: "50%",
-                    bgcolor: hex,
-                    border: "2px solid #fff",
-                    boxShadow: `0 0 0 ${selected ? `2px ${cssVar("accent")}` : "1px #D5DCD8"}`,
-                    "&.Mui-focusVisible": { outline: `2px solid ${cssVar("accent")}`, outlineOffset: 3 },
-                  }}
+                  sx={swatchSx(hex, selected)}
                 />
               </Tooltip>
             );
           })}
+          <CustomColourSwatch
+            custom={custom}
+            start={current}
+            onPick={(hex) => {
+              onPick(hex);
+              setAnchor(null);
+            }}
+          />
         </Box>
       </Popover>
     </>
