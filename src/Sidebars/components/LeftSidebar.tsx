@@ -8,7 +8,7 @@ import Icon, { IconName } from "../../ui/Icon";
 import { cssVar } from "../../ui/tokens";
 import { LeftPanelTab, toggleLeftPanel } from "../actions";
 import LayersPanel from "./LayersPanel";
-import { BackgroundChoices, BackgroundSettings } from "./properties/BackgroundPicker";
+import { BackgroundChoices, BackgroundSettings, useBackgroundTab } from "./properties/BackgroundPicker";
 import { ArrowsPanel, TextPanel } from "./PresetsPanels";
 import RailButton from "./RailButton";
 import SpritesSection from "./SpritesSection";
@@ -105,10 +105,11 @@ export default function LeftSidebar() {
 // The Backgrounds tab: the same picker as the properties panel and the
 // properties bar's Background menu, with the images filling the panel.
 function BackgroundsPanel() {
+  const [tab, setTab] = useBackgroundTab();
   return (
     <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: "10px", p: "12px 12px 16px" }}>
-      <BackgroundChoices fill />
-      <BackgroundSettings labelWidth={40} actionsInset={0} />
+      <BackgroundChoices tab={tab} onTabChange={setTab} fill />
+      <BackgroundSettings labelWidth={40} actionsInset={0} imageSettings={tab === "library"} />
     </Box>
   );
 }

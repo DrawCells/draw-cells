@@ -28,7 +28,15 @@ import { LibraryBackground, useBackgroundLibrary, useFillLibrary } from "../../u
 import BackgroundTile, { BackgroundTileSkeleton } from "../BackgroundTile";
 import { CustomColourSwatch, Row, Segmented, SliderRow, swatchSx } from "./controls";
 
-type Tab = "colours" | "library";
+export type BackgroundTab = "colours" | "library";
+
+// Which of the picker's tabs is open, Colours or Images: to begin with, the
+// kind of background the frame has. Held by whatever shows the picker, since
+// the settings below it hide Fit and Dim on Colours.
+export function useBackgroundTab() {
+  const background = useCurrentFrameBackground();
+  return useState<BackgroundTab>(background.url ? "library" : "colours");
+}
 
 // The current frame's background, in the properties panel: a row showing it
 // that opens a picker (colours, or the backgrounds library), then Fit and Dim
@@ -38,12 +46,17 @@ export default function BackgroundPicker() {
   const background = useCurrentFrameBackground();
   const library = useBackgroundLibrary();
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useBackgroundTab();
 
   return (
     <>
       <Row label="Background">
         <ButtonBase
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            // Opens on the kind of background the frame has.
+            if (!open) setTab(background.url ? "library" : "colours");
+            setOpen(!open);
+          }}
           aria-expanded={open}
           sx={{
             flex: 1,
@@ -81,27 +94,36 @@ export default function BackgroundPicker() {
             bgcolor: "#FAFBFA",
           }}
         >
-          <BackgroundChoices />
+          <BackgroundChoices tab={tab} onTabChange={setTab} />
         </Box>
       )}
 
-      <BackgroundSettings labelWidth={76} />
+      {/* With the picker closed there's no tab, so Fit and Dim show for an
+          image either way. */}
+      <BackgroundSettings labelWidth={76} imageSettings={!open || tab === "library"} />
     </>
   );
 }
 
 // Which frame it's for, with Clear (back to no background), then Colours or
-// Images and the choices under the one picked. Opens on the kind of
-// background the frame has. With `fill` (the left panel's Backgrounds tab)
-// the images take the height they're given, two to a row, and scroll there.
-export function BackgroundChoices({ fill = false }: { fill?: boolean }) {
+// Images and the choices under the one picked (`tab`, from useBackgroundTab).
+// With `fill` (the left panel's Backgrounds tab) the images take the height
+// they're given, two to a row, and scroll there.
+export function BackgroundChoices({
+  tab,
+  onTabChange,
+  fill = false,
+}: {
+  tab: BackgroundTab;
+  onTabChange: (tab: BackgroundTab) => void;
+  fill?: boolean;
+}) {
   const dispatch = useDispatch();
   const background = useCurrentFrameBackground();
   const library = useBackgroundLibrary();
   const frameNo = useSelector(
     (state: State) => state.frames.frames.findIndex((f) => f.id === state.frames.currentFrame.id) + 1,
   );
-  const [tab, setTab] = useState<Tab>(background.url ? "library" : "colours");
   const set = (fields: Parameters<typeof setCurrentFrameBackground>[0]) =>
     dispatch(setCurrentFrameBackground(fields));
 
@@ -139,11 +161,11 @@ export function BackgroundChoices({ fill = false }: { fill?: boolean }) {
       {/* In a row of its own, so it fills the width but not the height of a
           column that gives the images the rest (the Backgrounds tab). */}
       <Box sx={{ display: "flex", flexShrink: 0 }}>
-        <Segmented<Tab>
+        <Segmented<BackgroundTab>
           role="tablist"
           ariaLabel="Background type"
           value={tab}
-          onChange={setTab}
+          onChange={onTabChange}
           options={[
             { value: "colours", label: "Colours" },
             { value: "library", label: "Images" },
@@ -167,8 +189,17 @@ export function BackgroundChoices({ fill = false }: { fill?: boolean }) {
 
 // Fit and Dim for an image, then Apply to all frames.
 // `labelWidth` lines the rows up with whatever sits above them; the buttons
-// line up with the controls unless `actionsInset` says otherwise.
-export function BackgroundSettings({ labelWidth, actionsInset = labelWidth + 10 }: { labelWidth: number; actionsInset?: number }) {
+// line up with the controls unless `actionsInset` says otherwise. Fit and
+// Dim show only with `imageSettings`, which the picker's Colours tab turns off.
+export function BackgroundSettings({
+  labelWidth,
+  actionsInset = labelWidth + 10,
+  imageSettings,
+}: {
+  labelWidth: number;
+  actionsInset?: number;
+  imageSettings: boolean;
+}) {
   const dispatch = useDispatch();
   const background = useCurrentFrameBackground();
   const frameId = useSelector((state: State) => state.frames.currentFrame.id);
@@ -185,11 +216,12 @@ export function BackgroundSettings({ labelWidth, actionsInset = labelWidth + 10 
     sameBackground(appliedAll.background, background);
 
   // Nothing to show: one frame, and a colour.
-  if (frameCount < 2 && !background.url) return null;
+  const showsImageSettings = imageSettings && !!background.url;
+  if (frameCount < 2 && !showsImageSettings) return null;
 
   return (
     <>
-      {background.url && (
+      {showsImageSettings && (
         <>
           <Row label="Fit" labelWidth={labelWidth}>
             <Segmented<BackgroundFit>

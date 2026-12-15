@@ -7,7 +7,7 @@ import { backgroundLabel } from "../../Frames/background";
 import { getFrameLabel, isArrowSprite, isImageSprite, isTextSprite, TextSprite } from "../../Frames/reducers/frames";
 import { useCurrentFrameBackground } from "../../Frames/useCurrentFrameBackground";
 import { setSelectionTab } from "../../Sidebars/actions";
-import { BackgroundChoices, BackgroundSettings, BackgroundSwatch } from "../../Sidebars/components/properties/BackgroundPicker";
+import { BackgroundChoices, BackgroundSettings, BackgroundSwatch, useBackgroundTab } from "../../Sidebars/components/properties/BackgroundPicker";
 import { CustomColourSwatch, OptionTile, swatchSx } from "../../Sidebars/components/properties/controls";
 import { useSelectionTitle } from "../../Sidebars/components/properties/selectionTitle";
 import { Selection, useSelection } from "../../Sidebars/components/properties/useSelection";
@@ -110,9 +110,20 @@ function BackgroundDropdown() {
           },
         }}
       >
-        <BackgroundChoices />
-        <BackgroundSettings labelWidth={40} actionsInset={0} />
+        <BackgroundMenu />
       </Popover>
+    </>
+  );
+}
+
+// The Background menu's contents. Its own component so the tab starts on the
+// frame's kind of background each time the menu opens.
+function BackgroundMenu() {
+  const [tab, setTab] = useBackgroundTab();
+  return (
+    <>
+      <BackgroundChoices tab={tab} onTabChange={setTab} />
+      <BackgroundSettings labelWidth={40} actionsInset={0} imageSettings={tab === "library"} />
     </>
   );
 }
