@@ -6,6 +6,7 @@ import {
   Sprite,
 } from "../Frames/reducers/frames";
 import { arrowGeometry, loadSpriteImage } from "../helpers";
+import { canvasFontFamily } from "./fonts";
 
 // Draws one sprite during presentation playback. Motion is worked out
 // upstream by sampleFrames (src/Animation/sample.ts), so this only renders the
@@ -61,7 +62,7 @@ export default function AnimationSprite({ sprite }: { sprite: Sprite }) {
       <Text
         text={sprite.text}
         fontSize={sprite.fontSize}
-        fontFamily={sprite.fontFamily || "Arial"}
+        fontFamily={canvasFontFamily(sprite.fontFamily)}
         fontStyle={sprite.fontStyle || "normal"}
         fill={sprite.fill || "#000000"}
         align={sprite.align || "left"}

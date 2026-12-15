@@ -1,6 +1,6 @@
 "use client";
 
-import { Box, ButtonBase, Menu, MenuItem, Popover, Tooltip } from "@mui/material";
+import { Box, ButtonBase, Menu, MenuItem, Tooltip } from "@mui/material";
 import React, { RefObject, Suspense, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useFeatureFlag } from "../../FeatureFlags/FeatureFlagsProvider";
@@ -9,20 +9,17 @@ import {
   copySpritesIntoFrame,
   duplicateSpritesByIds,
   groupSpritesByIds,
-  removeSpritesByIds,
-  removeSpritesByIdsFromAllFrames,
   sendSpritesToBack,
   ungroupSpritesByIds,
 } from "../../Frames/actions";
 import { getFrameLabel } from "../../Frames/reducers/frames";
-import { openRightPanel, setSelectionTab } from "../../Sidebars/actions";
-import { OptionTile } from "../../Sidebars/components/properties/controls";
-import { useSelectionTitle } from "../../Sidebars/components/properties/selectionTitle";
+import { openLeftPanel, openRightPanel, setSelectionTab } from "../../Sidebars/actions";
 import { useSelection } from "../../Sidebars/components/properties/useSelection";
-import { useVariantChoice, VariantChoice, VariantPreview } from "../../Sidebars/components/properties/VariantSection";
 import State from "../../stateInterface";
 import Icon from "../../ui/Icon";
 import { cssVar } from "../../ui/tokens";
+import { framesWith, useDeleteSprites } from "../deleteSelection";
+import { PROPERTIES_BAR_BOTTOM } from "./PropertiesBar";
 
 // Space between the selection and the toolbar, in screen pixels.
 const GAP = 12;
@@ -31,10 +28,13 @@ const GAP = 12;
 export const ROTATE_ANCHOR_OFFSET = 30;
 // Kept clear of the visible area's edges.
 const EDGE = 8;
+// Kept below the properties bar across the top of the canvas.
+const TOP_EDGE = PROPERTIES_BAR_BOTTOM + EDGE;
 
-// The dark toolbar that floats above the selection: what it is (opens the
-// properties), its variant, Duplicate, Animate, Ask AI, a menu with the rest
-// of the selection's actions, and Delete.
+// The dark toolbar that floats above the selection: Duplicate, Show in
+// Layers, Animate, Ask AI, Delete (from this frame, and from every frame when
+// other frames have it too), and a menu with the rest of the selection's
+// actions. Its properties are in the bar across the top of the canvas.
 //
 // It follows the selection on screen through scrolling, zoom and the panels
 // opening by reading the selected Konva nodes' boxes every animation frame,
@@ -52,10 +52,6 @@ export default function ObjectToolbar({
   const isAiBusy = useSelector((state: State) => state.sidebars.isAiBusy);
   const ref = useRef<HTMLDivElement>(null);
   const idsKey = sprites.map((s) => s.id).join(",");
-  const variants = useVariantChoice(selection);
-  // Window space the variant popup needs above the toolbar to open upwards.
-  const popupRoom = useRef(0);
-  popupRoom.current = variants ? variantPopupHeight(variants.variants.length) + POPUP_MARGIN : 0;
 
   useEffect(() => {
     const el = ref.current;
@@ -91,15 +87,10 @@ export default function ObjectToolbar({
       const h = el.offsetHeight;
       // Off screen, the toolbar would only be clamped onto unrelated content.
       const offScreen = right < 0 || bottom < 0 || left > viewW || top > viewH;
-      // Above the selection, unless there's no room there for the toolbar,
-      // or for the variant popup to open upwards without covering the
-      // selection and the toolbar fits below instead.
-      const areaTop = area.getBoundingClientRect().top;
+      // Above the selection, unless there's no room there for the toolbar.
       let y = top - GAP - h;
-      const below = bottom + GAP;
-      const noPopupRoom = areaTop + y < popupRoom.current && below + h + EDGE <= viewH;
-      if (y < EDGE || noPopupRoom) y = below;
-      y = Math.min(Math.max(y, EDGE), viewH - h - EDGE);
+      if (y < TOP_EDGE) y = bottom + GAP;
+      y = Math.min(Math.max(y, TOP_EDGE), viewH - h - EDGE);
       const x = Math.min(Math.max((left + right) / 2 - w / 2, EDGE), Math.max(EDGE, viewW - w - EDGE));
       // Which side of the selection it's on; its popups open the other way.
       const side = y + h / 2 < (top + bottom) / 2 ? "above" : "below";
@@ -142,40 +133,26 @@ export default function ObjectToolbar({
         whiteSpace: "nowrap",
       }}
     >
-      <ToolbarContents selection={selection} variants={variants} />
+      <ToolbarContents selection={selection} />
     </Box>
   );
 }
 
-function ToolbarContents({
-  selection,
-  variants,
-}: {
-  selection: ReturnType<typeof useSelection>;
-  variants: VariantChoice | null;
-}) {
+function ToolbarContents({ selection }: { selection: ReturnType<typeof useSelection> }) {
   const dispatch = useDispatch();
-  const { sprites } = selection;
-  const ids = sprites.map((s) => s.id);
-  const title = useSelectionTitle(sprites);
+  const { deleteHere, deleteEverywhere } = useDeleteSprites();
+  const ids = selection.sprites.map((s) => s.id);
+  // How many frames have any of the selection; with more than one, a second
+  // button deletes it from all of them.
+  const frameCount = useSelector((state: State) => framesWith(state, ids).length);
 
   return (
     <>
-      <Tooltip title="Open properties">
-        <ButtonBase
-          onClick={() => dispatch(setSelectionTab("design", true))}
-          sx={{ ...ctxButtonSx, width: "auto", pl: "9px", pr: "6px", gap: "2px", font: `600 12px ${cssVar("font-sans")}`, color: "#fff" }}
-        >
-          <Box component="span" sx={{ maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis" }}>
-            {title}
-          </Box>
-          <Icon name="chevron-right" size={13} strokeWidth={2.4} />
-        </ButtonBase>
-      </Tooltip>
-      <Divider />
-      {variants && <VariantButton choice={variants} />}
       <CtxButton label="Duplicate (⌘D)" onClick={() => dispatch(duplicateSpritesByIds(ids))}>
         <Icon name="duplicate" size={16} />
+      </CtxButton>
+      <CtxButton label="Show in Layers" onClick={() => dispatch(openLeftPanel("layers"))}>
+        <Icon name="layers" size={16} />
       </CtxButton>
       <CtxButton label="Animate" onClick={() => dispatch(setSelectionTab("animate", true))}>
         <Icon name="motion" size={16} />
@@ -184,10 +161,19 @@ function ToolbarContents({
         <AskAiButton />
       </Suspense>
       <Divider />
-      <MoreMenu />
-      <CtxButton label="Delete from this frame (⌫)" onClick={() => dispatch(removeSpritesByIds(ids))}>
+      <CtxButton
+        label={frameCount > 1 ? "Delete from this frame (⌫)" : "Delete (⌫)"}
+        onClick={() => deleteHere(ids)}
+      >
         <Icon name="trash" size={16} />
       </CtxButton>
+      {frameCount > 1 && (
+        <CtxButton label={`Delete from all ${frameCount} frames (⇧⌫)`} onClick={() => deleteEverywhere(ids)} danger>
+          <Icon name="trash-all" size={18} />
+        </CtxButton>
+      )}
+      <Divider />
+      <MoreMenu />
     </>
   );
 }
@@ -206,20 +192,27 @@ function CtxButton({
   label,
   onClick,
   pressed,
+  danger,
   children,
 }: {
   label: string;
   onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
   pressed?: boolean;
+  // Turns red on hover: deletes from every frame.
+  danger?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <Tooltip title={label}>
       <ButtonBase
-        aria-label={label}
+        aria-label={label.replace(/ \(.*\)$/, "")}
         aria-expanded={pressed}
         onClick={onClick}
-        sx={{ ...ctxButtonSx, ...(pressed ? { bgcolor: "rgba(255,255,255,.16)" } : {}) }}
+        sx={{
+          ...ctxButtonSx,
+          ...(pressed ? { bgcolor: "rgba(255,255,255,.16)" } : {}),
+          ...(danger ? { "&:hover": { bgcolor: "rgba(180,35,24,.35)", color: "#fff" } } : {}),
+        }}
       >
         {children}
       </ButtonBase>
@@ -235,9 +228,6 @@ function Divider() {
 // selection, unless that side of the window is too short for it (`room`
 // px) and the other side has more room.
 const POPUP_ROOM = 240;
-// The popup's gap from the toolbar plus the margin MUI keeps from the
-// window's edge.
-const POPUP_MARGIN = 8 + 16;
 function popupOpensUp(button: HTMLElement, needed = POPUP_ROOM) {
   const side = button.closest<HTMLElement>("[data-side]")?.dataset.side;
   const r = button.getBoundingClientRect();
@@ -248,93 +238,6 @@ function popupOpensUp(button: HTMLElement, needed = POPUP_ROOM) {
   return room < needed && (up ? below : above) > room ? !up : up;
 }
 
-// The variant popup's height for `count` variants: padding, the header and
-// rows of five tiles, up to the grid's scrolling height.
-const VARIANT_TILE = 66;
-const VARIANT_GRID_MAX = 280;
-function variantPopupHeight(count: number) {
-  const rows = Math.ceil(count / 5);
-  return 20 + 17 + 8 + Math.min(rows * VARIANT_TILE + (rows - 1) * 6, VARIANT_GRID_MAX);
-}
-
-// The current variant's preview; opens a grid of the others.
-function VariantButton({ choice }: { choice: VariantChoice }) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const [opensUp, setOpensUp] = useState(false);
-  const { name, variants, keyOf, urls, currentKey, pick } = choice;
-  const current = variants.find((v) => keyOf(v) === currentKey);
-
-  const open = (button: HTMLElement) => {
-    setOpensUp(popupOpensUp(button, variantPopupHeight(variants.length) + POPUP_MARGIN));
-    setAnchor(button);
-  };
-
-  return (
-    <>
-      <CtxButton
-        label={current ? `Variant: ${current}` : "Variant"}
-        pressed={!!anchor}
-        onClick={(e) => open(e.currentTarget)}
-      >
-        <Box
-          sx={{
-            width: 22,
-            height: 22,
-            borderRadius: "6px",
-            bgcolor: cssVar("surface"),
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            overflow: "hidden",
-          }}
-        >
-          {currentKey && urls[currentKey] ? (
-            <Box component="img" src={urls[currentKey]} alt="" sx={{ maxWidth: 18, maxHeight: 18, objectFit: "contain" }} />
-          ) : null}
-        </Box>
-      </CtxButton>
-      <Popover
-        open={!!anchor}
-        anchorEl={anchor}
-        onClose={() => setAnchor(null)}
-        anchorOrigin={{ vertical: opensUp ? "top" : "bottom", horizontal: "left" }}
-        transformOrigin={{ vertical: opensUp ? "bottom" : "top", horizontal: "left" }}
-        slotProps={{
-          paper: {
-            sx: { mt: opensUp ? -1 : 1, width: 300, p: "10px", display: "flex", flexDirection: "column", gap: 1 },
-          },
-        }}
-      >
-        <Box sx={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 1 }}>
-          <Box component="span" sx={{ font: `600 12px ${cssVar("font-sans")}`, color: cssVar("ink") }}>Variant</Box>
-          <Box component="span" sx={{ font: `500 11px ${cssVar("font-sans")}`, color: cssVar("muted"), overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {variants.length} for {name}
-          </Box>
-        </Box>
-        <Box
-          role="radiogroup"
-          aria-label="Variant"
-          sx={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: "6px", maxHeight: VARIANT_GRID_MAX, overflowY: "auto" }}
-        >
-          {variants.map((variant) => {
-            const key = keyOf(variant);
-            return (
-              <Tooltip key={variant} title={variant}>
-                {/* Tooltip needs a child that takes a ref; the span fills the grid cell. */}
-                <Box component="span" sx={{ display: "grid", minWidth: 0 }}>
-                  <OptionTile label={variant} selected={key === currentKey} onClick={() => pick(variant)} showCheck>
-                    <VariantPreview src={urls[key]} size={30} />
-                  </OptionTile>
-                </Box>
-              </Tooltip>
-            );
-          })}
-        </Box>
-      </Popover>
-    </>
-  );
-}
-
 // Opens the assistant, which already sees the selection ("this", "the
 // selected one"), ready to type. Only with the ai_agent flag.
 function AskAiButton() {
@@ -342,17 +245,17 @@ function AskAiButton() {
   const enabled = useFeatureFlag("ai_agent");
   if (!enabled) return null;
   return (
-    <Tooltip title="Ask the assistant about this object">
+    <Tooltip title="Ask AI">
       <ButtonBase
+        aria-label="Ask the assistant about this object"
         onClick={() => {
           dispatch(openRightPanel("assistant"));
           // After the panel has rendered open.
           setTimeout(() => document.getElementById("assistant-input")?.focus(), 0);
         }}
-        sx={{ ...ctxButtonSx, width: "auto", px: "9px", gap: "5px", font: `600 12px ${cssVar("font-sans")}`, color: cssVar("mint"), "&:hover": { bgcolor: "rgba(255,255,255,.12)", color: cssVar("mint") } }}
+        sx={{ ...ctxButtonSx, color: cssVar("mint"), "&:hover": { bgcolor: "rgba(255,255,255,.12)", color: cssVar("mint") } }}
       >
-        <Icon name="sparkle" size={14} />
-        Ask AI
+        <Icon name="sparkle" size={16} />
       </ButtonBase>
     </Tooltip>
   );
@@ -401,6 +304,8 @@ function MoreMenu() {
         transformOrigin={{ vertical: opensUp ? "bottom" : "top", horizontal: "right" }}
         slotProps={{ paper: { sx: { mt: opensUp ? -1 : 1, width: 230 } }, list: { dense: true } }}
       >
+        <MoreItem icon="sliders" label="Open properties" shortcut="Double-click" onClick={() => run(setSelectionTab("design", true))} />
+        <Box component="li" role="separator" sx={{ height: "1px", bgcolor: cssVar("hairline"), my: 0.5 }} />
         <MoreItem icon="to-front" label="Bring to front" onClick={() => run(bringSpritesToFront(ids))} />
         <MoreItem icon="to-back" label="Send to back" onClick={() => run(sendSpritesToBack(ids))} />
         <MoreItem icon="group" label="Group" shortcut="⌘G" disabled={sprites.length < 2} onClick={() => run(groupSpritesByIds(ids))} />
@@ -418,7 +323,6 @@ function MoreMenu() {
           disabled={otherFrames.length === 0}
           onClick={(e) => setFramesAnchor(e.currentTarget)}
         />
-        <MoreItem icon="trash" label="Remove from all frames" danger onClick={() => run(removeSpritesByIdsFromAllFrames(ids))} />
       </Menu>
       <Menu
         open={!!framesAnchor}

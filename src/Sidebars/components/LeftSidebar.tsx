@@ -1,24 +1,34 @@
 "use client";
 
-import { Box, ButtonBase, Tooltip } from "@mui/material";
+import { Box } from "@mui/material";
 import { useDispatch, useSelector } from "react-redux";
-import { leftDrawerWidth, panelRailWidth } from "../../constants";
+import { leftPanelWidth, panelRailWidth } from "../../constants";
 import State from "../../stateInterface";
-import Icon from "../../ui/Icon";
+import Icon, { IconName } from "../../ui/Icon";
 import { cssVar } from "../../ui/tokens";
-import { LeftPanelTab, openLeftPanel, setLeftPanelTab, toggleSprites } from "../actions";
+import { LeftPanelTab, toggleLeftPanel } from "../actions";
 import LayersPanel from "./LayersPanel";
-import { Segmented } from "./properties/controls";
+import { BackgroundChoices, BackgroundSettings } from "./properties/BackgroundPicker";
+import { ArrowsPanel, TextPanel } from "./PresetsPanels";
 import RailButton from "./RailButton";
 import SpritesSection from "./SpritesSection";
 
-// The left sidebar, after the design. Collapsed it is a narrow rail with an
-// icon per tab; expanded it shows the Library / Layers switch beside a
-// collapse chevron.
+const TABS: { tab: LeftPanelTab; title: string; rail: string; icon: IconName }[] = [
+  { tab: "library", title: "Library", rail: "Library", icon: "library" },
+  { tab: "text", title: "Text", rail: "Text (T)", icon: "text" },
+  { tab: "arrows", title: "Arrows", rail: "Arrows (A)", icon: "arrow" },
+  { tab: "backgrounds", title: "Backgrounds", rail: "Backgrounds", icon: "image" },
+  { tab: "layers", title: "Layers", rail: "Layers", icon: "layers" },
+];
+
+// The left sidebar, after the design: a rail with an icon per tab that always
+// shows, and the open tab's panel beside it. An icon opens its tab, or closes
+// the panel when its tab is open.
 export default function LeftSidebar() {
   const dispatch = useDispatch();
   const isOpen = useSelector((state: State) => state.sidebars.isSpritesOpen);
   const tab = useSelector((state: State) => state.sidebars.leftPanelTab);
+  const title = TABS.find((t) => t.tab === tab)?.title ?? "";
 
   return (
     <Box
@@ -27,87 +37,78 @@ export default function LeftSidebar() {
         top: 0,
         left: 0,
         height: "100%",
-        width: isOpen ? leftDrawerWidth : panelRailWidth,
+        width: panelRailWidth + (isOpen ? leftPanelWidth : 0),
         transition: "width 0.3s ease-out",
         bgcolor: cssVar("surface"),
         borderRight: `1px solid ${cssVar("line")}`,
         zIndex: 6,
         overflow: "hidden",
+        display: "flex",
       }}
     >
-      {!isOpen && (
-        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", pt: "10px", gap: 0.5 }}>
-          <RailButton
-            title="Library"
-            icon={<Icon name="library" size={18} />}
-            active={tab === "library"}
-            onClick={() => dispatch(openLeftPanel("library"))}
-          />
-          <RailButton
-            title="Layers"
-            icon={<Icon name="layers" size={18} />}
-            active={tab === "layers"}
-            onClick={() => dispatch(openLeftPanel("layers"))}
-          />
-        </Box>
-      )}
-
-      {/* The library stays mounted while collapsed or on Layers, so its
-          search and scroll position survive. Loading is gated on `active`. */}
       <Box
+        component="nav"
+        aria-label="Left panel"
         sx={{
-          height: "100%",
-          width: leftDrawerWidth,
-          display: isOpen ? "flex" : "none",
+          width: panelRailWidth,
+          flexShrink: 0,
+          display: "flex",
           flexDirection: "column",
-          minHeight: 0,
+          alignItems: "center",
+          gap: 0.5,
+          py: "10px",
+          boxSizing: "border-box",
         }}
       >
-        <Box
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            gap: 0.5,
-            p: "10px 8px 10px 12px",
-            minHeight: 54,
-            boxSizing: "border-box",
-            borderBottom: `1px solid ${cssVar("hairline")}`,
-            flexShrink: 0,
-          }}
-        >
-          <Segmented<LeftPanelTab>
-            role="tablist"
-            ariaLabel="Left panel"
-            value={tab}
-            onChange={(value) => dispatch(setLeftPanelTab(value))}
-            options={[
-              { value: "library", label: "Library", icon: <Icon name="library" size={14} /> },
-              { value: "layers", label: "Layers", icon: <Icon name="layers" size={14} /> },
-            ]}
-          />
-          <Tooltip title="Collapse panel" placement="bottom">
-            <ButtonBase
-              aria-label="Collapse left panel"
-              onClick={() => dispatch(toggleSprites())}
-              sx={{
-                width: 30,
-                height: 30,
-                flexShrink: 0,
-                borderRadius: cssVar("radius-md"),
-                color: cssVar("ink-3"),
-                "&:hover": { bgcolor: cssVar("hover"), color: cssVar("ink") },
-                "&.Mui-focusVisible": { outline: `2px solid ${cssVar("accent")}`, outlineOffset: 1 },
-              }}
-            >
-              <Icon name="chevron-left" size={16} />
-            </ButtonBase>
-          </Tooltip>
+        {TABS.map((t) => (
+          <Box key={t.tab} sx={{ display: "contents" }}>
+            {t.tab === "layers" && <Box aria-hidden sx={{ width: 24, height: "1px", bgcolor: cssVar("line"), my: 0.5 }} />}
+            <RailButton
+              title={t.rail}
+              icon={<Icon name={t.icon} size={18} />}
+              active={isOpen && tab === t.tab}
+              onClick={() => dispatch(toggleLeftPanel(t.tab))}
+            />
+          </Box>
+        ))}
+      </Box>
+
+      {/* The library stays mounted while hidden, so its search and scroll
+          position survive. Loading is gated on `active`. */}
+      <Box
+        sx={{
+          width: leftPanelWidth,
+          flexShrink: 0,
+          display: "flex",
+          flexDirection: "column",
+          minHeight: 0,
+          borderLeft: `1px solid ${cssVar("hairline")}`,
+        }}
+      >
+        <Box sx={{ p: "14px 12px 0 14px", flexShrink: 0 }}>
+          <Box component="h2" sx={{ m: 0, font: `700 16px ${cssVar("font-display")}`, color: cssVar("ink") }}>
+            {title}
+          </Box>
         </Box>
         <Box sx={{ flex: 1, minHeight: 0, display: tab === "library" ? "flex" : "none", flexDirection: "column" }}>
           <SpritesSection active={isOpen && tab === "library"} />
         </Box>
+        {tab === "text" && <TextPanel />}
+        {tab === "arrows" && <ArrowsPanel />}
+        {isOpen && tab === "backgrounds" && <BackgroundsPanel />}
         {isOpen && tab === "layers" && <LayersPanel />}
       </Box>
+    </Box>
+  );
+}
+
+// The Backgrounds tab: the same picker as the properties panel and the
+// properties bar's Background menu, with the images filling the panel.
+function BackgroundsPanel() {
+  return (
+    <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: "10px", p: "12px 12px 16px" }}>
+      <BackgroundChoices fill />
+      <BackgroundSettings labelWidth={40} actionsInset={0} />
     </Box>
   );
 }

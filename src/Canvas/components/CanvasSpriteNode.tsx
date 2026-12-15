@@ -3,6 +3,7 @@
 import React from "react";
 import { useDispatch } from "react-redux";
 import { updateSpriteById } from "../../Frames/actions";
+import { setSelectionTab } from "../../Sidebars/actions";
 import { Sprite } from "../../Frames/reducers/frames";
 import CanvasArrow from "../../Sprites/CanvasArrow";
 import CanvasSprite from "../../Sprites/CanvasSprite";
@@ -57,6 +58,9 @@ export default function CanvasSpriteNode({
     onDragEnd: (e: any) => onDragEnd(e, s.position),
   };
 
+  // A double-click opens the properties (on text it edits the text instead).
+  const openProperties = () => dispatch(setSelectionTab("design", true));
+
   return (
     <>
       {isSelected && nextFrameSprite && (
@@ -76,9 +80,9 @@ export default function CanvasSpriteNode({
           }
         />
       ) : s.kind === "arrow" ? (
-        <CanvasArrow {...shared} stroke={s.stroke} />
+        <CanvasArrow {...shared} stroke={s.stroke} onDblClick={openProperties} />
       ) : (
-        <CanvasSprite {...shared} backgroundUrl={s.backgroundUrl} />
+        <CanvasSprite {...shared} backgroundUrl={s.backgroundUrl} onDblClick={openProperties} />
       )}
     </>
   );

@@ -14,6 +14,7 @@ import {
 } from "../../../Frames/reducers/frames";
 import { resolveSpriteUrl } from "../../../helpers";
 import { isStorageKey } from "../../../Sprites/catalogue";
+import { TEXT_FONTS } from "../../../Sprites/fonts";
 import { useSignedUrls } from "../../../Sprites/useCatalogueMatch";
 import { SelectionTab, setSelectionTab } from "../../actions";
 import State from "../../../stateInterface";
@@ -152,7 +153,6 @@ function DesignTab({ selection }: { selection: Selection }) {
   );
 }
 
-const FONTS = ["Arial", "Times New Roman", "Courier New", "Georgia", "Verdana"];
 
 function TextSection({ selection, sprite }: { selection: Selection; sprite: TextSprite }) {
   const { update } = selection;
@@ -174,7 +174,7 @@ function TextSection({ selection, sprite }: { selection: Selection; sprite: Text
         <SelectField
           ariaLabel="Font"
           value={sprite.fontFamily || "Arial"}
-          options={FONTS.map((f) => ({ value: f, label: f }))}
+          options={TEXT_FONTS.map((f) => ({ value: f, label: f }))}
           onChange={(fontFamily) => update({ fontFamily })}
         />
       </Row>

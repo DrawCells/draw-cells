@@ -1,10 +1,9 @@
 import { PayloadAction } from "@reduxjs/toolkit";
-import { Actions, LeftPanelTab, LibraryGroup, RightPanelTab, SelectionTab } from "../actions";
+import { Actions, LeftPanelTab, RightPanelTab, SelectionTab } from "../actions";
 
 const initialState: SidebarsState = {
   isSpritesOpen: false,
   leftPanelTab: "library",
-  libraryGroup: "objects",
   isFramesOpen: false,
   isPropertiesOpen: false,
   rightPanelTab: "properties",
@@ -22,13 +21,13 @@ const initialState: SidebarsState = {
 };
 
 export interface SidebarsState {
-  // Whether the left sidebar is expanded, whichever tab it shows.
+  // Whether the left sidebar's panel is open beside its rail, whichever tab
+  // it shows.
   isSpritesOpen: boolean;
   leftPanelTab: LeftPanelTab;
-  // Kept here so the properties panel can open the backgrounds library.
-  libraryGroup: LibraryGroup;
   isFramesOpen: boolean;
-  // Whether the right sidebar is expanded, whichever tab it shows.
+  // Whether the right sidebar's panel is open beside its rail, whichever tab
+  // it shows.
   isPropertiesOpen: boolean;
   rightPanelTab: RightPanelTab;
   // Kept here rather than in the panel so the object toolbar can open it on
@@ -56,42 +55,24 @@ export const sidebars = (
 ): SidebarsState => {
   const { type } = action;
   switch (type) {
-    case Actions.TOGGLE_SPRITES:
-      return {
-        ...state,
-        isSpritesOpen: !state.isSpritesOpen,
-      };
-    case Actions.SET_LEFT_PANEL_TAB:
-      return {
-        ...state,
-        leftPanelTab: action.payload,
-      };
+    case Actions.TOGGLE_LEFT_PANEL:
+      return state.isSpritesOpen && state.leftPanelTab === action.payload
+        ? { ...state, isSpritesOpen: false }
+        : { ...state, isSpritesOpen: true, leftPanelTab: action.payload };
     case Actions.OPEN_LEFT_PANEL:
       return {
         ...state,
         isSpritesOpen: true,
-        leftPanelTab: action.payload.tab,
-        libraryGroup: action.payload.group ?? state.libraryGroup,
+        leftPanelTab: action.payload,
       };
-    case Actions.SET_LIBRARY_GROUP:
-      return {
-        ...state,
-        libraryGroup: action.payload,
-      };
-    case Actions.TOGGLE_PROPERTIES:
-      return {
-        ...state,
-        isPropertiesOpen: !state.isPropertiesOpen,
-      };
+    case Actions.TOGGLE_RIGHT_PANEL:
+      return state.isPropertiesOpen && state.rightPanelTab === action.payload
+        ? { ...state, isPropertiesOpen: false }
+        : { ...state, isPropertiesOpen: true, rightPanelTab: action.payload };
     case Actions.TOGGLE_FRAMES:
       return {
         ...state,
         isFramesOpen: !state.isFramesOpen,
-      };
-    case Actions.SET_RIGHT_PANEL_TAB:
-      return {
-        ...state,
-        rightPanelTab: action.payload,
       };
     case Actions.OPEN_RIGHT_PANEL:
       return {

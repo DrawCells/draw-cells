@@ -23,3 +23,15 @@ export function useSelectionTitle(sprites: Sprite[]): string {
   if (isArrowSprite(first)) return "Arrow";
   return match?.sprite.name || image?.name || fileTitle(image?.backgroundUrl) || "Illustration";
 }
+
+// The selection's name without the catalogue lookup, for messages written
+// outside a component (the delete toast): a text's first line in quotes,
+// "Arrow", an illustration's name, or "N items".
+export function selectionName(sprites: Sprite[]): string {
+  const first = sprites[0];
+  if (!first) return "";
+  if (sprites.length > 1) return `${sprites.length} items`;
+  if (isTextSprite(first)) return `“${first.text.split("\n")[0].trim() || "Text"}”`;
+  if (isArrowSprite(first)) return "Arrow";
+  return first.name || fileTitle(first.backgroundUrl) || "Illustration";
+}

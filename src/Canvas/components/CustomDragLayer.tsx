@@ -1,6 +1,8 @@
 import { useDragLayer } from "react-dnd";
 import { useSelector } from "react-redux";
 import { LAYER_DRAG_TYPE, LayerDragPreview } from "../../Sidebars/components/LayersPanel";
+import { PresetDragPreview } from "../../Sidebars/components/PresetsPanels";
+import { PRESET_DRAG_TYPE } from "../../Sidebars/presets";
 import BaseSpritePreview from "../../Sprites/BaseSpritePreview";
 import State from "../../stateInterface";
 
@@ -43,6 +45,8 @@ export const CustomDragLayer = () => {
             ratio={item.ratio}
           />
         );
+      case PRESET_DRAG_TYPE:
+        return <PresetDragPreview preset={item.preset} />;
       default:
         return null;
     }

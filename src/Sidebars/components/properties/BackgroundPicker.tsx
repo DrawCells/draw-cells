@@ -1,7 +1,7 @@
 "use client";
 
 import { Box, ButtonBase } from "@mui/material";
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { applyBackgroundToAllFrames, setCurrentFrameBackground } from "../../../Frames/actions";
 import {
@@ -14,6 +14,7 @@ import {
   DEFAULT_BACKGROUND_COLOR,
   FrameBackground,
   imageBackground,
+  isNoBackground,
   MAX_BACKGROUND_DIM,
   noBackground,
   sameBackground,
@@ -23,47 +24,26 @@ import { useCurrentFrameBackground } from "../../../Frames/useCurrentFrameBackgr
 import State from "../../../stateInterface";
 import Icon from "../../../ui/Icon";
 import { cssVar } from "../../../ui/tokens";
-import { openLeftPanel } from "../../actions";
 import { LibraryBackground, useBackgroundLibrary, useFillLibrary } from "../../useBackgroundLibrary";
 import BackgroundTile, { BackgroundTileSkeleton } from "../BackgroundTile";
-import { Row, Segmented, SliderRow } from "./controls";
+import { CustomColourSwatch, Row, Segmented, SliderRow, swatchSx } from "./controls";
 
 type Tab = "colours" | "library";
 
 // The current frame's background, in the properties panel: a row showing it
 // that opens a picker (colours, or the backgrounds library), then Fit and Dim
-// for an image, and Apply to all frames.
+// for an image, and Apply to all frames. The properties bar's Background
+// menu shows the same picker and settings.
 export default function BackgroundPicker() {
-  const dispatch = useDispatch();
   const background = useCurrentFrameBackground();
-  const frameId = useSelector((state: State) => state.frames.currentFrame.id);
-  const frameCount = useSelector((state: State) => state.frames.frames.length);
   const library = useBackgroundLibrary();
-
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<Tab>("colours");
-  // The background just applied to every frame, for the note saying so.
-  const [appliedAll, setAppliedAll] = useState<{ frameId: Frame["id"]; background: FrameBackground } | null>(null);
-
-  const set = (fields: Parameters<typeof setCurrentFrameBackground>[0]) =>
-    dispatch(setCurrentFrameBackground(fields));
-
-  const toggle = () => {
-    // Opens on the kind of background the frame has.
-    if (!open) setTab(background.url ? "library" : "colours");
-    setOpen(!open);
-  };
-
-  const showsAppliedNote =
-    appliedAll !== null &&
-    appliedAll.frameId === frameId &&
-    sameBackground(appliedAll.background, background);
 
   return (
     <>
       <Row label="Background">
         <ButtonBase
-          onClick={toggle}
+          onClick={() => setOpen(!open)}
           aria-expanded={open}
           sx={{
             flex: 1,
@@ -81,7 +61,7 @@ export default function BackgroundPicker() {
             "&.Mui-focusVisible": { outline: `2px solid ${cssVar("accent")}`, outlineOffset: 1 },
           }}
         >
-          <Swatch background={background} thumb={library.list.find((b) => b.path === background.url)} />
+          <BackgroundSwatch background={background} thumb={library.list.find((b) => b.path === background.url)} />
           <Box component="span" sx={{ flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {backgroundLabel(background)}
           </Box>
@@ -101,31 +81,113 @@ export default function BackgroundPicker() {
             bgcolor: "#FAFBFA",
           }}
         >
-          <Segmented<Tab>
-            role="tablist"
-            ariaLabel="Background type"
-            value={tab}
-            onChange={setTab}
-            options={[
-              { value: "colours", label: "Colours" },
-              { value: "library", label: "Library" },
-            ]}
-          />
-          {tab === "colours" ? (
-            <Colours background={background} onPick={(color) => set(colorBackground(color))} />
-          ) : (
-            <Library
-              library={library}
-              current={background.url}
-              onPick={(path) => set(imageBackground(path, background))}
-            />
-          )}
+          <BackgroundChoices />
         </Box>
       )}
 
+      <BackgroundSettings labelWidth={76} />
+    </>
+  );
+}
+
+// Which frame it's for, with Clear (back to no background), then Colours or
+// Images and the choices under the one picked. Opens on the kind of
+// background the frame has. With `fill` (the left panel's Backgrounds tab)
+// the images take the height they're given, two to a row, and scroll there.
+export function BackgroundChoices({ fill = false }: { fill?: boolean }) {
+  const dispatch = useDispatch();
+  const background = useCurrentFrameBackground();
+  const library = useBackgroundLibrary();
+  const frameNo = useSelector(
+    (state: State) => state.frames.frames.findIndex((f) => f.id === state.frames.currentFrame.id) + 1,
+  );
+  const [tab, setTab] = useState<Tab>(background.url ? "library" : "colours");
+  const set = (fields: Parameters<typeof setCurrentFrameBackground>[0]) =>
+    dispatch(setCurrentFrameBackground(fields));
+
+  return (
+    <>
+      <Box sx={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 1, px: "2px" }}>
+        <Box
+          component="span"
+          sx={{ font: `600 11px ${cssVar("font-sans")}`, letterSpacing: ".06em", textTransform: "uppercase", color: cssVar("muted") }}
+        >
+          Background · frame {frameNo}
+        </Box>
+        {isNoBackground(background) ? (
+          <Box component="span" sx={{ font: `500 12px ${cssVar("font-sans")}`, color: cssVar("faint") }}>
+            None
+          </Box>
+        ) : (
+          <ButtonBase
+            onClick={() => set(noBackground())}
+            title="Remove the background (back to white)"
+            sx={{
+              p: "2px 4px",
+              m: "-2px -4px",
+              borderRadius: cssVar("radius-xs"),
+              font: `600 12px ${cssVar("font-sans")}`,
+              color: cssVar("accent"),
+              "&:hover": { bgcolor: cssVar("tint-soft"), color: cssVar("brand-ink"), textDecoration: "underline" },
+              "&.Mui-focusVisible": { outline: `2px solid ${cssVar("accent")}`, outlineOffset: 1 },
+            }}
+          >
+            Clear
+          </ButtonBase>
+        )}
+      </Box>
+      <Segmented<Tab>
+        role="tablist"
+        ariaLabel="Background type"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "colours", label: "Colours" },
+          { value: "library", label: "Images" },
+        ]}
+      />
+      {tab === "colours" ? (
+        <Colours background={background} onPick={(color) => set(colorBackground(color))} onClear={() => set(noBackground())} />
+      ) : (
+        <Library
+          fill={fill}
+          library={library}
+          current={background.url}
+          onPick={(path) => set(imageBackground(path, background))}
+          onClear={() => set(noBackground())}
+        />
+      )}
+    </>
+  );
+}
+
+// Fit and Dim for an image, then Apply to all frames.
+// `labelWidth` lines the rows up with whatever sits above them; the buttons
+// line up with the controls unless `actionsInset` says otherwise.
+export function BackgroundSettings({ labelWidth, actionsInset = labelWidth + 10 }: { labelWidth: number; actionsInset?: number }) {
+  const dispatch = useDispatch();
+  const background = useCurrentFrameBackground();
+  const frameId = useSelector((state: State) => state.frames.currentFrame.id);
+  const frameCount = useSelector((state: State) => state.frames.frames.length);
+  // The background just applied to every frame, for the note saying so.
+  const [appliedAll, setAppliedAll] = useState<{ frameId: Frame["id"]; background: FrameBackground } | null>(null);
+
+  const set = (fields: Parameters<typeof setCurrentFrameBackground>[0]) =>
+    dispatch(setCurrentFrameBackground(fields));
+
+  const showsAppliedNote =
+    appliedAll !== null &&
+    appliedAll.frameId === frameId &&
+    sameBackground(appliedAll.background, background);
+
+  // Nothing to show: one frame, and a colour.
+  if (frameCount < 2 && !background.url) return null;
+
+  return (
+    <>
       {background.url && (
         <>
-          <Row label="Fit">
+          <Row label="Fit" labelWidth={labelWidth}>
             <Segmented<BackgroundFit>
               ariaLabel="How the background fits the slide"
               value={background.fit ?? "fill"}
@@ -135,7 +197,7 @@ export default function BackgroundPicker() {
           </Row>
           <SliderRow
             label="Dim"
-            labelWidth={76}
+            labelWidth={labelWidth}
             ariaLabel="Dim background"
             value={background.dim ?? 0}
             min={0}
@@ -147,7 +209,7 @@ export default function BackgroundPicker() {
         </>
       )}
 
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, pl: "86px", flexWrap: "wrap" }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, pl: `${actionsInset}px`, flexWrap: "wrap" }}>
         {frameCount > 1 && (
           <ButtonBase
             onClick={() => {
@@ -168,21 +230,6 @@ export default function BackgroundPicker() {
             Apply to all frames
           </ButtonBase>
         )}
-        {background.url && (
-          <ButtonBase
-            onClick={() => set(noBackground())}
-            sx={{
-              p: "4px",
-              borderRadius: cssVar("radius-xs"),
-              font: `600 12px ${cssVar("font-sans")}`,
-              color: cssVar("muted"),
-              "&:hover": { color: cssVar("ink") },
-              "&.Mui-focusVisible": { outline: `2px solid ${cssVar("accent")}`, outlineOffset: 1 },
-            }}
-          >
-            Remove
-          </ButtonBase>
-        )}
         {showsAppliedNote && (
           <Box component="span" role="status" sx={{ font: `500 11px ${cssVar("font-sans")}`, color: cssVar("accent") }}>
             Applied to all {frameCount} frames
@@ -193,17 +240,27 @@ export default function BackgroundPicker() {
   );
 }
 
-// The small preview in the Background row: the colour, or the image's
-// thumbnail once the library has listed it.
-function Swatch({ background, thumb }: { background: FrameBackground; thumb?: LibraryBackground }) {
+// The small preview of a background: the colour, or the image's thumbnail
+// once the library has listed it.
+export function BackgroundSwatch({
+  background,
+  thumb,
+  width = 40,
+  height = 24,
+}: {
+  background: FrameBackground;
+  thumb?: LibraryBackground;
+  width?: number;
+  height?: number;
+}) {
   return (
     <Box
       component="span"
       sx={{
-        width: 40,
-        height: 24,
+        width,
+        height,
         flexShrink: 0,
-        borderRadius: "5px",
+        borderRadius: height < 20 ? "3px" : "5px",
         border: "1px solid #D5DCD8",
         bgcolor: backdropColor(background),
         backgroundImage: thumb ? `url("${thumb.thumbUrl || thumb.url}")` : undefined,
@@ -214,96 +271,53 @@ function Swatch({ background, thumb }: { background: FrameBackground; thumb?: Li
   );
 }
 
-const swatchSx = (color: string, selected: boolean) => ({
-  width: 24,
-  height: 24,
-  borderRadius: "50%",
-  bgcolor: color,
-  border: "2px solid #fff",
-  boxShadow: `0 0 0 ${selected ? `2px ${cssVar("accent")}` : "1px #D5DCD8"}`,
-  "&.Mui-focusVisible": { outline: `2px solid ${cssVar("accent")}`, outlineOffset: 3 },
-});
-
-// The preset colours and a custom one. The custom colour commits when the
-// native picker closes, so trying colours out is one undo step.
-function Colours({ background, onPick }: { background: FrameBackground; onPick: (color: string) => void }) {
+// The preset colours and a custom one. Clicking the current preset again
+// clears the background.
+function Colours({
+  background,
+  onPick,
+  onClear,
+}: {
+  background: FrameBackground;
+  onPick: (color: string) => void;
+  onClear: () => void;
+}) {
   const current = background.url ? null : (background.color ?? DEFAULT_BACKGROUND_COLOR).toUpperCase();
   const isPreset = BACKGROUND_COLOURS.some((c) => c.value === current);
-  const custom = current && !isPreset ? current : null;
-  const inputRef = useRef<HTMLInputElement>(null);
-  const onPickRef = useRef(onPick);
-  onPickRef.current = onPick;
-
-  useEffect(() => {
-    const input = inputRef.current;
-    if (!input) return;
-    const onChange = () => onPickRef.current(input.value);
-    input.addEventListener("change", onChange);
-    return () => input.removeEventListener("change", onChange);
-  }, []);
+  const custom = current && !isPreset && current !== DEFAULT_BACKGROUND_COLOR ? current : null;
 
   return (
-    <Box role="radiogroup" aria-label="Background colour" sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+    <Box role="group" aria-label="Background colour" sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
       {BACKGROUND_COLOURS.map((c) => (
         <ButtonBase
           key={c.value}
-          role="radio"
-          aria-checked={current === c.value}
+          aria-pressed={current === c.value}
           aria-label={`${c.name} background`}
           title={c.name}
-          onClick={() => onPick(c.value)}
+          onClick={() => (current === c.value ? onClear() : onPick(c.value))}
           sx={swatchSx(c.value, current === c.value)}
         />
       ))}
-      <ButtonBase
-        role="radio"
-        aria-checked={!!custom}
-        aria-label={custom ? `Custom colour ${custom}` : "Custom colour"}
-        title={custom ?? "Custom colour"}
-        onClick={() => {
-          const input = inputRef.current;
-          if (!input) return;
-          input.value = (custom ?? current ?? DEFAULT_BACKGROUND_COLOR).toLowerCase();
-          input.click();
-        }}
-        sx={
-          custom
-            ? swatchSx(custom, true)
-            : {
-                width: 24,
-                height: 24,
-                borderRadius: "50%",
-                border: "1.5px dashed #B9C4BE",
-                bgcolor: "#fff",
-                color: cssVar("muted"),
-                "&.Mui-focusVisible": { outline: `2px solid ${cssVar("accent")}`, outlineOffset: 3 },
-              }
-        }
-      >
-        {!custom && <Icon name="plus" size={11} strokeWidth={2.6} />}
-      </ButtonBase>
-      <input
-        ref={inputRef}
-        type="color"
-        tabIndex={-1}
-        aria-hidden
-        style={{ position: "absolute", width: 0, height: 0, opacity: 0, pointerEvents: "none" }}
-      />
+      <CustomColourSwatch custom={custom} start={current ?? DEFAULT_BACKGROUND_COLOR} onPick={onPick} />
     </Box>
   );
 }
 
-// The library in a small scrolling grid. The full one is in the left panel.
+// The library in a small scrolling grid. Clicking the current image again
+// clears the background.
 function Library({
+  fill,
   library,
   current,
   onPick,
+  onClear,
 }: {
+  fill: boolean;
   library: ReturnType<typeof useBackgroundLibrary>;
   current: string | undefined;
   onPick: (path: string) => void;
+  onClear: () => void;
 }) {
-  const dispatch = useDispatch();
   const scrollRef = useRef<HTMLDivElement>(null);
   useFillLibrary(library, scrollRef, true);
 
@@ -312,46 +326,41 @@ function Library({
       <Box
         ref={scrollRef}
         onScroll={library.onScroll}
-        sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "6px", maxHeight: 220, overflowY: "auto", p: "3px" }}
+        sx={{
+          display: "grid",
+          gridTemplateColumns: `repeat(${fill ? 2 : 3}, minmax(0, 1fr))`,
+          alignContent: "start",
+          gap: fill ? 1 : "6px",
+          overflowY: "auto",
+          p: "3px",
+          ...(fill ? { flex: 1, minHeight: 0 } : { maxHeight: 220 }),
+        }}
       >
         {library.list.map((bg) => (
-          <BackgroundTile key={bg.path} background={bg} current={current === bg.path} onPick={() => onPick(bg.path)} small />
+          <BackgroundTile
+            key={bg.path}
+            background={bg}
+            current={current === bg.path}
+            onPick={() => (current === bg.path ? onClear() : onPick(bg.path))}
+            small={!fill}
+          />
         ))}
-        {library.hasMore && (
-          <>
-            <BackgroundTileSkeleton small />
-            <BackgroundTileSkeleton small />
-            <BackgroundTileSkeleton small />
-          </>
-        )}
+        {library.hasMore &&
+          Array.from({ length: fill ? 2 : 3 }, (_, i) => <BackgroundTileSkeleton key={i} small={!fill} />)}
       </Box>
-      {library.error ? (
+      {library.error && (
         <Box component="p" sx={{ m: 0, font: `500 11px ${cssVar("font-sans")}`, color: cssVar("danger") }}>
           Couldn&apos;t load backgrounds.{" "}
-          <LinkButton onClick={library.loadMore}>Try again</LinkButton>
-        </Box>
-      ) : (
-        <Box component="p" sx={{ m: 0, font: `500 11px ${cssVar("font-sans")}`, color: cssVar("muted") }}>
-          The full library is under{" "}
-          <LinkButton onClick={() => dispatch(openLeftPanel("library", "backgrounds"))}>
-            Backgrounds
-          </LinkButton>{" "}
-          in the left panel.
+          <Box
+            component="button"
+            type="button"
+            onClick={library.loadMore}
+            sx={{ border: 0, p: 0, bgcolor: "transparent", font: "inherit", color: cssVar("accent"), textDecoration: "underline", cursor: "pointer" }}
+          >
+            Try again
+          </Box>
         </Box>
       )}
     </>
-  );
-}
-
-function LinkButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <Box
-      component="button"
-      type="button"
-      onClick={onClick}
-      sx={{ border: 0, p: 0, bgcolor: "transparent", font: "inherit", color: cssVar("accent"), textDecoration: "underline", cursor: "pointer" }}
-    >
-      {children}
-    </Box>
   );
 }

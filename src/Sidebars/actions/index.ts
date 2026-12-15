@@ -1,11 +1,8 @@
 export const Actions = {
-  TOGGLE_SPRITES: "TOGGLE_SPRITES",
-  SET_LEFT_PANEL_TAB: "SET_LEFT_PANEL_TAB",
+  TOGGLE_LEFT_PANEL: "TOGGLE_LEFT_PANEL",
   OPEN_LEFT_PANEL: "OPEN_LEFT_PANEL",
-  SET_LIBRARY_GROUP: "SET_LIBRARY_GROUP",
   TOGGLE_FRAMES: "TOGGLE_FRAMES",
-  TOGGLE_PROPERTIES: "TOGGLE_PROPERTIES",
-  SET_RIGHT_PANEL_TAB: "SET_RIGHT_PANEL_TAB",
+  TOGGLE_RIGHT_PANEL: "TOGGLE_RIGHT_PANEL",
   OPEN_RIGHT_PANEL: "OPEN_RIGHT_PANEL",
   SET_SELECTION_TAB: "SET_SELECTION_TAB",
   SET_AI_BUSY: "SET_AI_BUSY",
@@ -13,50 +10,38 @@ export const Actions = {
   LOAD_SPRITES: "LOAD_SPRITES",
 };
 
-// The left sidebar's tabs: the library of things to add, or the current
-// frame's layers.
-export type LeftPanelTab = "library" | "layers";
-
-// What the library shows: illustrations, or frame backgrounds.
-export type LibraryGroup = "objects" | "backgrounds";
+// The left sidebar's tabs, one per icon on its rail: the illustrations, text
+// and arrows to add, frame backgrounds, and the current frame's layers.
+export type LeftPanelTab = "library" | "text" | "arrows" | "backgrounds" | "layers";
 
 // The right sidebar's tabs: the selection's properties, or the AI assistant.
 export type RightPanelTab = "properties" | "assistant";
 
-export const toggleSprites = () => ({
-  type: Actions.TOGGLE_SPRITES,
-});
-
-export const setLeftPanelTab = (tab: LeftPanelTab) => ({
-  type: Actions.SET_LEFT_PANEL_TAB,
+// A rail icon: opens the panel on that tab, or closes it when that tab is
+// already open.
+export const toggleLeftPanel = (tab: LeftPanelTab) => ({
+  type: Actions.TOGGLE_LEFT_PANEL,
   payload: tab,
 });
 
-// Expands the left sidebar on a tab, and for the library, on a group.
-export const openLeftPanel = (tab: LeftPanelTab, group?: LibraryGroup) => ({
+// Opens the left panel on a tab (or keeps it open there).
+export const openLeftPanel = (tab: LeftPanelTab) => ({
   type: Actions.OPEN_LEFT_PANEL,
-  payload: { tab, group },
-});
-
-export const setLibraryGroup = (group: LibraryGroup) => ({
-  type: Actions.SET_LIBRARY_GROUP,
-  payload: group,
+  payload: tab,
 });
 
 export const toggleFrames = () => ({
   type: Actions.TOGGLE_FRAMES,
 });
 
-export const toggleProperties = () => ({
-  type: Actions.TOGGLE_PROPERTIES,
-});
-
-export const setRightPanelTab = (tab: RightPanelTab) => ({
-  type: Actions.SET_RIGHT_PANEL_TAB,
+// A right rail icon: opens the panel on that tab, or closes it when that tab
+// is already open.
+export const toggleRightPanel = (tab: RightPanelTab) => ({
+  type: Actions.TOGGLE_RIGHT_PANEL,
   payload: tab,
 });
 
-// The collapsed right rail's icons: expand the sidebar on that tab.
+// Opens the right panel on a tab (or keeps it open there).
 export const openRightPanel = (tab: RightPanelTab) => ({
   type: Actions.OPEN_RIGHT_PANEL,
   payload: tab,

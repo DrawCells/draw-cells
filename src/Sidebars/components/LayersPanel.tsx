@@ -63,7 +63,7 @@ export default function LayersPanel() {
       </Box>
       {rows.length === 0 ? (
         <Box component="p" sx={{ m: "4px 10px", font: `500 12px/1.45 ${cssVar("font-sans")}`, color: cssVar("muted") }}>
-          Nothing on this frame yet. Add illustrations from the Library, or text and arrows from the tool bar.
+          Nothing on this frame yet. Add illustrations, text or arrows from the tabs on the left.
         </Box>
       ) : (
         <>
