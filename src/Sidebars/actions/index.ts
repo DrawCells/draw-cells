@@ -12,7 +12,7 @@ export const Actions = {
 
 // The left sidebar's tabs, one per icon on its rail: the illustrations, text
 // and arrows to add, frame backgrounds, and the current frame's layers.
-export type LeftPanelTab = "library" | "text" | "arrows" | "layers";
+export type LeftPanelTab = "library" | "text" | "arrows" | "backgrounds" | "layers";
 
 // The right sidebar's tabs: the selection's properties, or the AI assistant.
 export type RightPanelTab = "properties" | "assistant";

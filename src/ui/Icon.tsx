@@ -193,6 +193,14 @@ const PATHS = {
       <path d="M13 18l-1 1a4 4 0 0 1-6-6l1-1" />
     </>
   ),
+  // A frame background: a picture.
+  image: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <circle cx="9" cy="10" r="2" />
+      <path d="m21 16-5-5-9 9" />
+    </>
+  ),
   // Delete from every frame: a bin in front of the frames it's in.
   "trash-all": (
     <>

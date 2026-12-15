@@ -92,8 +92,9 @@ export default function BackgroundPicker() {
 
 // Which frame it's for, with Clear (back to no background), then Colours or
 // Images and the choices under the one picked. Opens on the kind of
-// background the frame has.
-export function BackgroundChoices() {
+// background the frame has. With `fill` (the left panel's Backgrounds tab)
+// the images take the height they're given, two to a row, and scroll there.
+export function BackgroundChoices({ fill = false }: { fill?: boolean }) {
   const dispatch = useDispatch();
   const background = useCurrentFrameBackground();
   const library = useBackgroundLibrary();
@@ -149,6 +150,7 @@ export function BackgroundChoices() {
         <Colours background={background} onPick={(color) => set(colorBackground(color))} onClear={() => set(noBackground())} />
       ) : (
         <Library
+          fill={fill}
           library={library}
           current={background.url}
           onPick={(path) => set(imageBackground(path, background))}
@@ -304,11 +306,13 @@ function Colours({
 // The library in a small scrolling grid. Clicking the current image again
 // clears the background.
 function Library({
+  fill,
   library,
   current,
   onPick,
   onClear,
 }: {
+  fill: boolean;
   library: ReturnType<typeof useBackgroundLibrary>;
   current: string | undefined;
   onPick: (path: string) => void;
@@ -322,18 +326,27 @@ function Library({
       <Box
         ref={scrollRef}
         onScroll={library.onScroll}
-        sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "6px", maxHeight: 220, overflowY: "auto", p: "3px" }}
+        sx={{
+          display: "grid",
+          gridTemplateColumns: `repeat(${fill ? 2 : 3}, minmax(0, 1fr))`,
+          alignContent: "start",
+          gap: fill ? 1 : "6px",
+          overflowY: "auto",
+          p: "3px",
+          ...(fill ? { flex: 1, minHeight: 0 } : { maxHeight: 220 }),
+        }}
       >
         {library.list.map((bg) => (
-          <BackgroundTile key={bg.path} background={bg} current={current === bg.path} onPick={() => (current === bg.path ? onClear() : onPick(bg.path))} small />
+          <BackgroundTile
+            key={bg.path}
+            background={bg}
+            current={current === bg.path}
+            onPick={() => (current === bg.path ? onClear() : onPick(bg.path))}
+            small={!fill}
+          />
         ))}
-        {library.hasMore && (
-          <>
-            <BackgroundTileSkeleton small />
-            <BackgroundTileSkeleton small />
-            <BackgroundTileSkeleton small />
-          </>
-        )}
+        {library.hasMore &&
+          Array.from({ length: fill ? 2 : 3 }, (_, i) => <BackgroundTileSkeleton key={i} small={!fill} />)}
       </Box>
       {library.error && (
         <Box component="p" sx={{ m: 0, font: `500 11px ${cssVar("font-sans")}`, color: cssVar("danger") }}>

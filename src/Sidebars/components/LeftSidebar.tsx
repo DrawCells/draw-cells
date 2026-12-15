@@ -8,6 +8,7 @@ import Icon, { IconName } from "../../ui/Icon";
 import { cssVar } from "../../ui/tokens";
 import { LeftPanelTab, toggleLeftPanel } from "../actions";
 import LayersPanel from "./LayersPanel";
+import { BackgroundChoices, BackgroundSettings } from "./properties/BackgroundPicker";
 import { ArrowsPanel, TextPanel } from "./PresetsPanels";
 import RailButton from "./RailButton";
 import SpritesSection from "./SpritesSection";
@@ -16,6 +17,7 @@ const TABS: { tab: LeftPanelTab; title: string; rail: string; icon: IconName }[]
   { tab: "library", title: "Library", rail: "Library", icon: "library" },
   { tab: "text", title: "Text", rail: "Text (T)", icon: "text" },
   { tab: "arrows", title: "Arrows", rail: "Arrows (A)", icon: "arrow" },
+  { tab: "backgrounds", title: "Backgrounds", rail: "Backgrounds", icon: "image" },
   { tab: "layers", title: "Layers", rail: "Layers", icon: "layers" },
 ];
 
@@ -93,8 +95,20 @@ export default function LeftSidebar() {
         </Box>
         {tab === "text" && <TextPanel />}
         {tab === "arrows" && <ArrowsPanel />}
+        {isOpen && tab === "backgrounds" && <BackgroundsPanel />}
         {isOpen && tab === "layers" && <LayersPanel />}
       </Box>
+    </Box>
+  );
+}
+
+// The Backgrounds tab: the same picker as the properties panel and the
+// properties bar's Background menu, with the images filling the panel.
+function BackgroundsPanel() {
+  return (
+    <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: "10px", p: "12px 12px 16px" }}>
+      <BackgroundChoices fill />
+      <BackgroundSettings labelWidth={40} actionsInset={0} />
     </Box>
   );
 }
