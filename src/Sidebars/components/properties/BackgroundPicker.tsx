@@ -136,16 +136,20 @@ export function BackgroundChoices({ fill = false }: { fill?: boolean }) {
           </ButtonBase>
         )}
       </Box>
-      <Segmented<Tab>
-        role="tablist"
-        ariaLabel="Background type"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: "colours", label: "Colours" },
-          { value: "library", label: "Images" },
-        ]}
-      />
+      {/* In a row of its own, so it fills the width but not the height of a
+          column that gives the images the rest (the Backgrounds tab). */}
+      <Box sx={{ display: "flex", flexShrink: 0 }}>
+        <Segmented<Tab>
+          role="tablist"
+          ariaLabel="Background type"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "colours", label: "Colours" },
+            { value: "library", label: "Images" },
+          ]}
+        />
+      </Box>
       {tab === "colours" ? (
         <Colours background={background} onPick={(color) => set(colorBackground(color))} onClear={() => set(noBackground())} />
       ) : (
