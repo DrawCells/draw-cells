@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openLeftPanel, toggleLeftPanel, toggleRightPanel } from "./actions";
+import { openLeftPanel, setAiBusy, setPanelsOpen, toggleLeftPanel, toggleRightPanel } from "./actions";
 import { presetSprite, TEXT_PRESETS } from "./presets";
 import { sidebars } from "./reducers/sidebars";
 
@@ -26,6 +26,20 @@ test("the right rail toggles the same way", () => {
   assert.equal(chat.isPropertiesOpen, true);
   assert.equal(chat.rightPanelTab, "assistant");
   assert.equal(sidebars(chat, toggleRightPanel("assistant")).isPropertiesOpen, false);
+});
+
+test("focus mode closes every panel, and opens them again on their tabs", () => {
+  const open = sidebars(sidebars(sidebars(initial, toggleLeftPanel("layers")), toggleRightPanel("assistant")), setPanelsOpen(true));
+  const focused = sidebars(open, setPanelsOpen(false));
+  assert.equal(focused.isSpritesOpen, false);
+  assert.equal(focused.isPropertiesOpen, false);
+  assert.equal(focused.isFramesOpen, false);
+  const back = sidebars(focused, setPanelsOpen(true));
+  assert.equal(back.isSpritesOpen && back.isPropertiesOpen && back.isFramesOpen, true);
+  assert.equal(back.leftPanelTab, "layers");
+  assert.equal(back.rightPanelTab, "assistant");
+  // Mid AI turn the right panel keeps the chat's stop button in view.
+  assert.equal(sidebars(sidebars(open, setAiBusy(true)), setPanelsOpen(false)).isPropertiesOpen, true);
 });
 
 test("a preset lands centred where it's placed", () => {

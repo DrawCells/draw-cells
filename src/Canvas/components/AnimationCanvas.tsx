@@ -4,7 +4,7 @@ import { Box, CircularProgress } from "@mui/material";
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
-import { Layer, Rect, Shape, Stage, Transformer } from "react-konva";
+import { Group, Layer, Rect, Shape, Stage, Transformer } from "react-konva";
 import { useDispatch, useSelector } from "react-redux";
 import { useParams } from "next/navigation";
 import { usePanelLayout } from "../../Sidebars/usePanelLayout";
@@ -37,10 +37,11 @@ import { useSidebarDrop } from "../hooks/useSidebarDrop";
 import { useSpriteEditing } from "../hooks/useSpriteEditing";
 import CanvasControls from "./CanvasControls";
 import CanvasSpriteNode from "./CanvasSpriteNode";
-import { cssVar } from "../../ui/tokens";
+import { color, cssVar } from "../../ui/tokens";
 import ContextMenu from "./ContextMenu";
 import DeleteToast from "./DeleteToast";
 import FrameBackdrop from "./FrameBackdrop";
+import FrameTitle from "./FrameTitle";
 import ObjectToolbar, { ROTATE_ANCHOR_OFFSET } from "./ObjectToolbar";
 import { FeatureFlagListener } from "../../FeatureFlags/FeatureGate";
 import { CustomDragLayer } from "./CustomDragLayer";
@@ -118,6 +119,21 @@ export default function AnimationCanvasContainer() {
       <PresentationModal />
     </DndProvider>
   );
+}
+
+// The canvas's corners, in screen pixels.
+const SLIDE_RADIUS = 4;
+
+// A rounded rectangle from 0,0 as a clip path (Konva's context has no
+// roundRect).
+function roundedRect(ctx: any, width: number, height: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(r, 0);
+  ctx.arcTo(width, 0, width, height, r);
+  ctx.arcTo(width, height, 0, height, r);
+  ctx.arcTo(0, height, 0, 0, r);
+  ctx.arcTo(0, 0, width, 0, r);
+  ctx.closePath();
 }
 
 function AnimationCanvas() {
@@ -228,7 +244,10 @@ function AnimationCanvas() {
               position: "relative",
               width: viewport.scrollWidth,
               height: viewport.scrollHeight,
-              backgroundColor: "#f0f0f0",
+              // The workspace's dots scroll with the canvas.
+              backgroundColor: cssVar("canvas"),
+              backgroundImage: `radial-gradient(${cssVar("canvas-dot")} 1px, transparent 1px)`,
+              backgroundSize: "20px 20px",
             }}
             ref={(el) => {
               drop(el);
@@ -277,28 +296,50 @@ function AnimationCanvas() {
                   {/* While Space is held the stage takes every press, to pan,
                       and objects can't be picked up or dragged. */}
                   <Layer listening={tools.objectsInteractive}>
+                    {/* The canvas lifts off the workspace on two shadows, a
+                        soft wide one and a tight one along its edge. Konva
+                        scales shadows and corners with the zoom, so they're
+                        divided by it to stay the same on screen. */}
+                    <Rect
+                      x={0}
+                      y={0}
+                      width={canvasWidth}
+                      height={canvasHeight}
+                      cornerRadius={SLIDE_RADIUS / scale}
+                      fill={backdropColor(background)}
+                      shadowColor={color.ink}
+                      shadowBlur={32 / scale}
+                      shadowOffset={{ x: 0, y: 12 / scale }}
+                      shadowOpacity={0.1}
+                      listening={false}
+                    />
                     <Rect
                       ref={viewportRef}
                       x={0}
                       y={0}
-                      stroke={"#eaeaea"}
-                      strokeWidth={1}
                       width={canvasWidth}
                       height={canvasHeight}
-                      shadowColor="#555"
-                      shadowBlur={90}
-                      shadowOffset={{ x: 10, y: 10 }}
-                      shadowOpacity={0.1}
+                      cornerRadius={SLIDE_RADIUS / scale}
                       fill={backdropColor(background)}
+                      shadowColor={color.ink}
+                      shadowBlur={2 / scale}
+                      shadowOffset={{ x: 0, y: 1 / scale }}
+                      shadowOpacity={0.06}
                     />
-                    {/* Doesn't take the mouse, so presses on the background
-                        still count as empty canvas. */}
-                    <FrameBackdrop
-                      background={background}
-                      width={canvasWidth}
-                      height={canvasHeight}
-                      withoutColor
-                    />
+                    {/* Neither takes the mouse, so presses on the background
+                        still count as empty canvas. Clipped to the canvas's
+                        rounded corners. */}
+                    <Group
+                      listening={false}
+                      clipFunc={(ctx: any) => roundedRect(ctx, canvasWidth, canvasHeight, SLIDE_RADIUS / scale)}
+                    >
+                      <FrameBackdrop
+                        background={background}
+                        width={canvasWidth}
+                        height={canvasHeight}
+                        withoutColor
+                      />
+                    </Group>
                     {showGrid && (
                       <Shape
                         listening={false}
@@ -350,9 +391,9 @@ function AnimationCanvas() {
                           offsetX={s.width / 2}
                           offsetY={s.height / 2}
                           rotation={s.rotation}
-                          stroke="rgba(0, 161, 255, 0.9)"
-                          strokeWidth={1 / scale}
-                          fill="rgba(0, 161, 255, 0.08)"
+                          stroke={color.accent}
+                          strokeWidth={1.5 / scale}
+                          fill="rgba(46, 125, 91, 0.06)"
                           listening={false}
                         />
                       ))}
@@ -371,7 +412,7 @@ function AnimationCanvas() {
                           y={by}
                           width={bw}
                           height={bh}
-                          stroke="rgba(0, 120, 255, 0.45)"
+                          stroke="rgba(46, 125, 91, 0.55)"
                           strokeWidth={1 / scale}
                           dash={[6 / scale, 3 / scale]}
                           fill="transparent"
@@ -385,8 +426,8 @@ function AnimationCanvas() {
                         y={dragSelect.selectionRect.y}
                         width={dragSelect.selectionRect.width}
                         height={dragSelect.selectionRect.height}
-                        fill="rgba(0, 161, 255, 0.1)"
-                        stroke="rgba(0, 161, 255, 0.8)"
+                        fill="rgba(46, 125, 91, 0.08)"
+                        stroke={color.accent}
                         strokeWidth={1 / scale}
                         listening={false}
                       />
@@ -394,6 +435,14 @@ function AnimationCanvas() {
                     {selectedSprites.length > 0 && (
                       <Transformer
                         ref={editing.trRef}
+                        // Small white square handles on a green outline.
+                        borderStroke={color.accent}
+                        borderStrokeWidth={1.5}
+                        anchorStroke={color.accent}
+                        anchorStrokeWidth={1.5}
+                        anchorFill="#fff"
+                        anchorSize={8}
+                        anchorCornerRadius={2}
                         boundBoxFunc={(oldBox, newBox) => {
                           // limit resize
                           if (newBox.width < 5 || newBox.height < 5) {
@@ -420,6 +469,7 @@ function AnimationCanvas() {
                 <ObjectToolbar shapeRefs={editing.shapeRefs} trRef={editing.trRef} />
               )}
             </div>
+            {viewport.stageReady && <FrameTitle origin={viewport.canvasOrigin} />}
           </div>
         </div>
       </div>

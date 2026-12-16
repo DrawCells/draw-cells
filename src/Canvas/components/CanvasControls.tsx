@@ -18,7 +18,9 @@ import {
 import { alpha, useTheme } from "@mui/material/styles";
 import React, { useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { setPanelsOpen } from "../../Sidebars/actions";
 import State from "../../stateInterface";
+import Icon from "../../ui/Icon";
 import {
   setCanvasScale,
   setGridSize,
@@ -39,8 +41,8 @@ function Divider() {
   );
 }
 
-// The view controls floating at the bottom right of the canvas: the grid and
-// its settings, then zoom. They change how the canvas is shown, never the
+// The view controls floating at the bottom right of the canvas: focus mode,
+// the grid and its settings, then zoom. They change how the canvas is shown, never the
 // presentation, so none of this is saved or undoable.
 export default function CanvasControls({ onFit }: { onFit: () => void }) {
   const dispatch = useDispatch();
@@ -49,6 +51,11 @@ export default function CanvasControls({ onFit }: { onFit: () => void }) {
   const gridSize = useSelector((state: State) => state.canvas.gridSize);
   const gridSnap = useSelector((state: State) => state.canvas.gridSnap);
   const scale = useSelector((state: State) => state.canvas.scale);
+  // Focus mode is on while every panel is closed.
+  const focused = useSelector(
+    (state: State) =>
+      !state.sidebars.isSpritesOpen && !state.sidebars.isPropertiesOpen && !state.sidebars.isFramesOpen,
+  );
 
   // The panels and the frames strip shrink the canvas area these controls
   // sit in, so they follow them on their own.
@@ -89,6 +96,17 @@ export default function CanvasControls({ onFit }: { onFit: () => void }) {
         boxShadow: "0 1px 2px rgba(23,34,29,.06)",
       }}
     >
+      <Tooltip title={focused ? "Show panels" : "Focus mode: hide all panels"}>
+        <IconButton
+          onClick={() => dispatch(setPanelsOpen(focused))}
+          aria-pressed={focused}
+          aria-label="Focus mode: hide all panels"
+          sx={{ ...buttonSx, ...(focused ? activeSx : {}) }}
+        >
+          <Icon name="focus" size={16} />
+        </IconButton>
+      </Tooltip>
+      <Divider />
       <Box ref={gridGroupRef} sx={{ display: "flex", alignItems: "center" }}>
         <Tooltip title={showGrid ? "Hide grid (⌘')" : "Show grid (⌘')"}>
           <IconButton

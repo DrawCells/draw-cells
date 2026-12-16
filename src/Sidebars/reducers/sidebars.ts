@@ -74,6 +74,15 @@ export const sidebars = (
         ...state,
         isFramesOpen: !state.isFramesOpen,
       };
+    case Actions.SET_PANELS_OPEN:
+      return {
+        ...state,
+        isSpritesOpen: action.payload,
+        isFramesOpen: action.payload,
+        // During an AI turn the right panel holds the chat's stop button, so
+        // it stays open.
+        isPropertiesOpen: action.payload || (state.isAiBusy && state.isPropertiesOpen),
+      };
     case Actions.OPEN_RIGHT_PANEL:
       return {
         ...state,

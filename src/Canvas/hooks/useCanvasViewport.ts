@@ -19,8 +19,13 @@ import {
   wheelZoom,
 } from "../viewport";
 
-// Space left around the canvas by Fit to screen, in screen pixels.
+// Space left around the canvas by Fit to screen, in screen pixels. More at
+// the top, for the properties bar and the frame's title above the canvas.
 const FIT_MARGIN = 48;
+const FIT_MARGIN_TOP = 104;
+// How far below the middle of the view a centred canvas sits, so it centres
+// in the space those margins leave.
+const CENTRE_OFFSET_Y = (FIT_MARGIN_TOP - FIT_MARGIN) / 2;
 
 // Scrolling and zoom for the editor canvas.
 //
@@ -170,12 +175,9 @@ export function useCanvasViewport({
         padX.before,
         viewSize.width,
       );
-      el.scrollTop = centredScroll(
-        canvasHeight,
-        scale,
-        padY.before,
-        viewSize.height,
-      );
+      el.scrollTop =
+        centredScroll(canvasHeight, scale, padY.before, viewSize.height) -
+        CENTRE_OFFSET_Y;
       pendingCentre.current = false;
       pendingAnchor.current = null;
     } else if (
@@ -223,7 +225,7 @@ export function useCanvasViewport({
           { width: canvasWidth, height: canvasHeight },
           {
             width: el.clientWidth - 2 * FIT_MARGIN,
-            height: el.clientHeight - 2 * FIT_MARGIN,
+            height: el.clientHeight - FIT_MARGIN_TOP - FIT_MARGIN,
           },
         ),
       ),
@@ -239,6 +241,9 @@ export function useCanvasViewport({
     // Size of the scrollable area behind the stage.
     scrollWidth: scrollLength(canvasWidth, scale, padX),
     scrollHeight: scrollLength(canvasHeight, scale, padY),
+    // Where the canvas's top left corner sits in the scrollable area, for
+    // what's drawn beside it there (the frame's title).
+    canvasOrigin: { x: padX.before, y: padY.before },
     positionStage,
     fitToScreen,
   };
