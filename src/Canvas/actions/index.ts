@@ -9,7 +9,15 @@ export const Actions = {
   SET_GRID_SNAP: 'SET_GRID_SNAP',
   SET_CANVAS_SCALE_TO: 'SET_CANVAS_SCALE_TO',
   PRESENTATION_LOADED: 'PRESENTATION_LOADED',
+  END_FIRST_RUN: 'END_FIRST_RUN',
 }
+
+// The user has put something on a slide, so the first-run teaching is done
+// for good (the save records it on their profile too).
+export const endFirstRun = () => ({
+  type: Actions.END_FIRST_RUN,
+  payload: null,
+})
 
 export const setCanvasSize = (width: number, height: number) => ({
   type: Actions.SET_CANVAS_SIZE,

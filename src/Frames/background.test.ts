@@ -6,6 +6,7 @@ import {
   backgroundName,
   colorBackground,
   frameBackground,
+  frameHasContent,
   imageBackground,
   sameBackground,
   withBackground,
@@ -104,4 +105,13 @@ test("an image that hasn't loaded yet draws as white", () => {
   const shapes = backdropShapes({ url: "a", color: "#26302C" }, null, slide);
   assert.equal(shapes.length, 1);
   assert.equal(shapes[0].attrs.fill, "#FFFFFF");
+});
+
+test("a frame has content once it has an object or a background", () => {
+  assert.equal(frameHasContent({ sprites: [] }), false);
+  assert.equal(frameHasContent({ sprites: [], backgroundColor: "#ffffff" }), false);
+  assert.equal(frameHasContent({}), false);
+  assert.equal(frameHasContent({ sprites: [{}] }), true);
+  assert.equal(frameHasContent({ sprites: [], backgroundColor: "#F4EFE6" }), true);
+  assert.equal(frameHasContent({ sprites: [], backgroundUrl: "backgrounds/lab.png" }), true);
 });

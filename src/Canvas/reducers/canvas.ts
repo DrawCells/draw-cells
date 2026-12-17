@@ -14,6 +14,7 @@ const initialState: CanvasState = {
   loadedPresentationId: null,
   textToEdit: null,
   deleteNotice: null,
+  firstRun: false,
 }
 
 // What the toast after a delete says, and what it can still do.
@@ -56,6 +57,9 @@ export interface CanvasState {
   textToEdit: number | string | null
   // The toast offering to undo the last delete, while it shows.
   deleteNotice: DeleteNotice | null
+  // This is the owner's only presentation, so an empty first frame teaches
+  // how the editor works.
+  firstRun: boolean
 }
 
 export const canvas = (state: CanvasState = initialState, action: Action): CanvasState => {
@@ -104,6 +108,9 @@ export const canvas = (state: CanvasState = initialState, action: Action): Canva
         gridSize: payload.size,
       }
     }
+    case Actions.END_FIRST_RUN: {
+      return state.firstRun ? { ...state, firstRun: false } : state
+    }
     case Actions.PRESENTATION_LOADED: {
       return {
         ...state,
@@ -117,6 +124,7 @@ export const canvas = (state: CanvasState = initialState, action: Action): Canva
         ...state,
         width: data.canvasWidth || DEFAULT_CANVAS_WIDTH,
         height: data.canvasHeight || DEFAULT_CANVAS_HEIGHT,
+        firstRun: Boolean(data.firstRun),
       }
     }
     default:
