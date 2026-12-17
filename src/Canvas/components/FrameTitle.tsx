@@ -9,11 +9,13 @@ import RenameInput from "../../Sidebars/components/frames/RenameInput";
 import State from "../../stateInterface";
 import Icon from "../../ui/Icon";
 import { cssVar } from "../../ui/tokens";
+import { CANVAS_X, CANVAS_Y } from "../hooks/useCanvasViewport";
 
 // The current frame's title just above the canvas's top left corner ("Frame
-// 2 · Seed plate"), placed at `origin` in the scrollable area so it scrolls
-// with the canvas. Double-click it, or its pencil, to rename the frame.
-export default function FrameTitle({ origin }: { origin: { x: number; y: number } }) {
+// 2 · Seed plate"). It sits in the pinned layer over the stage, placed by the
+// variables the scroll handler sets, so it moves in step with the canvas.
+// Double-click it, or its pencil, to rename the frame.
+export default function FrameTitle() {
   const dispatch = useDispatch();
   const { id, position, name } = useSelector((state: State) => {
     const { frames, currentFrame } = state.frames;
@@ -34,8 +36,8 @@ export default function FrameTitle({ origin }: { origin: { x: number; y: number 
     <Box
       sx={{
         position: "absolute",
-        left: origin.x,
-        top: origin.y,
+        left: `var(${CANVAS_X}, 0)`,
+        top: `var(${CANVAS_Y}, 0)`,
         transform: "translateY(calc(-100% - 6px))",
         zIndex: 2,
         display: "flex",

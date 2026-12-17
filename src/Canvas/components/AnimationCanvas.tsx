@@ -23,7 +23,7 @@ import State from "../../stateInterface";
 import { gridLines } from "../grid";
 import { useAutosave } from "../hooks/useAutosave";
 import { useCanvasShortcuts } from "../hooks/useCanvasShortcuts";
-import { useCanvasViewport } from "../hooks/useCanvasViewport";
+import { CANVAS_X, CANVAS_Y, useCanvasViewport } from "../hooks/useCanvasViewport";
 import { useContextMenu } from "../hooks/useContextMenu";
 import { useDragSelect } from "../hooks/useDragSelect";
 import { useFramePreview } from "../hooks/useFramePreview";
@@ -40,6 +40,7 @@ import CanvasSpriteNode from "./CanvasSpriteNode";
 import { color, cssVar } from "../../ui/tokens";
 import ContextMenu from "./ContextMenu";
 import DeleteToast from "./DeleteToast";
+import EmptyFrameHint, { StartHereCallout, useEmptyFrameKind } from "./EmptyFrameHint";
 import FrameBackdrop from "./FrameBackdrop";
 import FrameTitle from "./FrameTitle";
 import ObjectToolbar, { ROTATE_ANCHOR_OFFSET } from "./ObjectToolbar";
@@ -142,6 +143,7 @@ function AnimationCanvas() {
   const presentationId = id as string;
 
   const sprites = useSelector((state: State) => state.frames.currentFrame.sprites);
+  const emptyKind = useEmptyFrameKind();
   const selectedSprites = useSelector((state: State) => state.frames.currentSprites);
   const nextFrame = useSelector((state: State) => state.frames.nextFrame);
   const framesList = useSelector((state: State) => state.frames.frames);
@@ -244,10 +246,7 @@ function AnimationCanvas() {
               position: "relative",
               width: viewport.scrollWidth,
               height: viewport.scrollHeight,
-              // The workspace's dots scroll with the canvas.
               backgroundColor: cssVar("canvas"),
-              backgroundImage: `radial-gradient(${cssVar("canvas-dot")} 1px, transparent 1px)`,
-              backgroundSize: "20px 20px",
             }}
             ref={(el) => {
               drop(el);
@@ -262,6 +261,10 @@ function AnimationCanvas() {
                 width: viewport.viewSize.width,
                 height: viewport.viewSize.height,
                 cursor: tools.cursor ?? cursor,
+                // The workspace's dots, moved with the canvas (see CANVAS_X).
+                backgroundImage: `radial-gradient(${cssVar("canvas-dot")} 1px, transparent 1px)`,
+                backgroundSize: "20px 20px",
+                backgroundPosition: `var(${CANVAS_X}, 0) var(${CANVAS_Y}, 0)`,
               }}
             >
               {viewport.stageReady && (
@@ -468,35 +471,13 @@ function AnimationCanvas() {
               {viewport.stageReady && objectToolbar && (
                 <ObjectToolbar shapeRefs={editing.shapeRefs} trRef={editing.trRef} />
               )}
+              {viewport.stageReady && emptyKind && <EmptyFrameHint kind={emptyKind} />}
+              {viewport.stageReady && <FrameTitle />}
             </div>
-            {viewport.stageReady && <FrameTitle origin={viewport.canvasOrigin} />}
           </div>
         </div>
       </div>
-      {sprites?.length === 0 && (
-        // An empty frame says where things come from. Doesn't take the mouse.
-        <Box
-          aria-hidden
-          sx={{
-            position: "absolute",
-            inset: 0,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "6px",
-            pointerEvents: "none",
-            zIndex: 1,
-          }}
-        >
-          <Box component="p" sx={{ m: 0, font: `700 18px ${cssVar("font-display")}`, color: cssVar("ink") }}>
-            Blank frame
-          </Box>
-          <Box component="p" sx={{ m: 0, font: `500 13px ${cssVar("font-sans")}`, color: cssVar("muted") }}>
-            Add illustrations, text or arrows from the left panel
-          </Box>
-        </Box>
-      )}
+      {emptyKind === "first-run" && <StartHereCallout />}
       <PropertiesBar />
       <DeleteToast />
       <CanvasControls onFit={viewport.fitToScreen} />

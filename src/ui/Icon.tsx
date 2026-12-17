@@ -194,6 +194,14 @@ const PATHS = {
     </>
   ),
   // Focus mode: a frame's corners round a small square.
+  // Something landing on a surface: the empty canvas's drop zone.
+  drop: (
+    <>
+      <path d="M12 4v12" />
+      <path d="m7 11 5 5 5-5" />
+      <path d="M4 20h16" />
+    </>
+  ),
   focus: (
     <>
       <path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" />

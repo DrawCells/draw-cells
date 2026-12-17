@@ -27,6 +27,15 @@ const FIT_MARGIN_TOP = 104;
 // in the space those margins leave.
 const CENTRE_OFFSET_Y = (FIT_MARGIN_TOP - FIT_MARGIN) / 2;
 
+// CSS variables, set on the scroll container, holding where the canvas's top
+// left corner is in the visible area. What's drawn beside the canvas in the
+// pinned layer (the workspace's dots, the frame's title) is placed with them,
+// so it moves in the same step as the stage. Content that scrolls natively
+// would run a frame ahead of the stage, which is only moved once the scroll
+// event arrives.
+export const CANVAS_X = "--canvas-x";
+export const CANVAS_Y = "--canvas-y";
+
 // Scrolling and zoom for the editor canvas.
 //
 // The stage is only as big as the visible area and stays pinned in view
@@ -138,14 +147,16 @@ export function useCanvasViewport({
   const scrollRef = useRef({ left: 0, top: 0 });
   const positionStage = () => {
     const el = scrollContainerRef.current;
-    const stage = stageRef.current;
     const layout = layoutRef.current;
-    if (!el || !stage || !layout) return;
+    if (!el || !layout) return;
     scrollRef.current = { left: el.scrollLeft, top: el.scrollTop };
-    stage.position({
-      x: layout.padX - el.scrollLeft,
-      y: layout.padY - el.scrollTop,
-    });
+    const x = layout.padX - el.scrollLeft;
+    const y = layout.padY - el.scrollTop;
+    el.style.setProperty(CANVAS_X, `${x}px`);
+    el.style.setProperty(CANVAS_Y, `${y}px`);
+    const stage = stageRef.current;
+    if (!stage) return;
+    stage.position({ x, y });
     stage.batchDraw();
   };
 
@@ -241,9 +252,6 @@ export function useCanvasViewport({
     // Size of the scrollable area behind the stage.
     scrollWidth: scrollLength(canvasWidth, scale, padX),
     scrollHeight: scrollLength(canvasHeight, scale, padY),
-    // Where the canvas's top left corner sits in the scrollable area, for
-    // what's drawn beside it there (the frame's title).
-    canvasOrigin: { x: padX.before, y: padY.before },
     positionStage,
     fitToScreen,
   };
