@@ -78,7 +78,8 @@ export function useSpriteEditing({ stageReady }: { stageReady: boolean }) {
       const common = {
         positionX: n.x(),
         positionY: n.y(),
-        rotation: n.rotation(),
+        // Konva works in radians, so 45° comes back as 44.99999999999996.
+        rotation: Math.round(n.rotation() * 1000) / 1000,
       };
 
       patches.push({
