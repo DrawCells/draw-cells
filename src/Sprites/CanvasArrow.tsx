@@ -1,33 +1,29 @@
 "use client";
 
 import React from "react";
-import { Arrow } from "react-konva";
-import { arrowGeometry } from "../helpers";
+import { Shape } from "react-konva";
+import type { ArrowSprite } from "../Frames/reducers/frames";
+import { arrowShapeConfig, drawingOf } from "./arrowShape";
 
-// A straight arrow rendered as a Konva Arrow node. It is box-based like an
-// image sprite: position/width/height/rotation drive a horizontal arrow whose
-// geometry is derived from the box, so the standard Transformer resize works.
+// An arrow on the editor canvas. It is box-based like an image sprite, so the
+// Transformer and dragging work the same way; what's drawn in the box comes
+// from arrowDrawing.
 const CanvasArrow = React.forwardRef(
-  (
-    { spriteId, stroke, width, height, onSelect, ...shapeProps }: any,
-    ref: any,
-  ) => {
-    const geom = arrowGeometry(width, height);
+  ({ sprite, spriteId, onSelect, ...shapeProps }: any, ref: any) => {
+    // Its selection box and alignment go by what's drawn, which can be outside
+    // the sprite's own box.
+    const setNode = (node: any) => {
+      if (node) node.getSelfRect = () => drawingOf(node).bounds;
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    };
 
     return (
-      <Arrow
-        ref={ref}
+      <Shape
+        {...arrowShapeConfig(sprite as ArrowSprite)}
+        ref={setNode}
         spriteId={spriteId}
         spriteKind="arrow"
-        points={geom.points}
-        width={width}
-        height={height}
-        stroke={stroke || "#000000"}
-        fill={stroke || "#000000"}
-        strokeWidth={geom.strokeWidth}
-        pointerWidth={geom.pointerWidth}
-        pointerLength={geom.pointerLength}
-        hitStrokeWidth={Math.max(geom.strokeWidth, 12)}
         onClick={onSelect}
         onTap={onSelect}
         {...shapeProps}

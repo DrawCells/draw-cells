@@ -62,7 +62,7 @@ export default function ObjectToolbar({
     const tick = () => {
       frame = requestAnimationFrame(tick);
       const nodes = ids.map((id) => shapeRefs.current?.[id]?.current).filter(Boolean);
-      const busy = nodes.some((n) => n.isDragging?.()) || trRef.current?.isTransforming?.();
+      const busy = nodes.some((n) => n.isDragging?.() || n.attrs.endDragged) || trRef.current?.isTransforming?.();
       const area = el.parentElement;
       if (nodes.length === 0 || busy || !area) {
         if (last !== "hidden") el.style.visibility = "hidden";

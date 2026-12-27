@@ -1,5 +1,5 @@
 import type { NewSprite } from "../Frames/actions";
-import { newArrowSprite, DEFAULT_ARROW_LENGTH } from "../Canvas/tools";
+import { ARROW_HEIGHT, arrowFromPoints, ArrowStyle, DEFAULT_ARROW_LENGTH } from "../Sprites/arrow";
 
 type Point = { x: number; y: number };
 
@@ -30,7 +30,42 @@ export const TEXT_PRESETS: TextPreset[] = [
   { id: "overline", label: "STEP OVERLINE", hint: "Inter 11 · caps", text: "STEP 1", fontFamily: "Inter", fontSize: 11, bold: true, fill: "#2E7D5B" },
 ];
 
-export type PresetId = TextPreset["id"] | "arrow";
+export interface ArrowPreset {
+  id: `arrow-${string}`;
+  label: string;
+  style: ArrowStyle;
+  // How far the end is above the start; level when missing.
+  rise?: number;
+  // The box of an arrow that doesn't run between two points.
+  size?: { width: number; height: number };
+}
+
+const INK = "#17221D";
+
+// The Arrows tab's arrows, as the design names them. Each is a starting point:
+// its ends, line, width, path and colour can all be changed once it's placed.
+export const ARROW_PRESETS: ArrowPreset[] = [
+  { id: "arrow-activation", label: "Activation", style: {} },
+  { id: "arrow-inhibition", label: "Inhibition", style: { endCap: "bar" } },
+  { id: "arrow-reversible", label: "Reversible", style: { path: "reversible" } },
+  { id: "arrow-curved", label: "Curved", style: { path: "curved" } },
+  { id: "arrow-dashed", label: "Dashed (translocation)", style: { dash: "dashed" } },
+  { id: "arrow-double", label: "Double-headed", style: { startCap: "arrow" } },
+  { id: "arrow-elbow", label: "Elbow", style: { path: "elbow" }, rise: 40 },
+  { id: "arrow-cycle", label: "Cycle", style: { path: "cycle" }, size: { width: 72, height: 72 } },
+  { id: "arrow-block", label: "Block arrow", style: { path: "block", stroke: "#1C5A40" }, size: { width: 120, height: 44 } },
+];
+
+export type PresetId = TextPreset["id"] | ArrowPreset["id"];
+
+// A new arrow in the preset's style, centred on `at`.
+function arrowSprite({ style, rise = 0, size }: ArrowPreset, at: Point): NewSprite {
+  const half = { x: DEFAULT_ARROW_LENGTH / 2, y: rise / 2 };
+  const box = size
+    ? { position: { ...at }, ...size, rotation: 0 }
+    : arrowFromPoints({ x: at.x - half.x, y: at.y + half.y }, { x: at.x + half.x, y: at.y - half.y }, ARROW_HEIGHT);
+  return { kind: "arrow", stroke: INK, strokeWidth: 2, ...style, ...box };
+}
 
 // A new text box in the preset's style, centred on `at`. Sized to fit its
 // text on one line with room to type more.
@@ -54,10 +89,8 @@ function textSprite(preset: TextPreset, at: Point): NewSprite {
 
 // The sprite a preset adds, centred on `at`.
 export function presetSprite(id: PresetId, at: Point): NewSprite {
-  if (id === "arrow") {
-    const half = DEFAULT_ARROW_LENGTH / 2;
-    return newArrowSprite({ x: at.x - half, y: at.y }, { x: at.x + half, y: at.y });
-  }
+  const arrow = ARROW_PRESETS.find((p) => p.id === id);
+  if (arrow) return arrowSprite(arrow, at);
   const preset = TEXT_PRESETS.find((p) => p.id === id) ?? TEXT_PRESETS[2];
   return textSprite(preset, at);
 }

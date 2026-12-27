@@ -1,6 +1,7 @@
 import Konva from "konva";
 import { backdropShapes, FrameBackground } from "./Frames/background";
 import { isArrowSprite, isTextSprite, Sprite } from "./Frames/reducers/frames";
+import { arrowShapeConfig } from "./Sprites/arrowShape";
 import { canvasFontFamily } from "./Sprites/fonts";
 
 // Generates a globally-unique, opaque id for sprites and frames. Using a UUID
@@ -17,17 +18,6 @@ export function generateId(): string {
   }
   // Fallback for environments without crypto.randomUUID (e.g. older test envs).
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-// Derives the Konva Arrow geometry for an arrow sprite from its bounding box:
-// a horizontal arrow across the box with the head sized to the box height.
-export function arrowGeometry(width: number, height: number) {
-  return {
-    points: [0, height / 2, width, height / 2],
-    strokeWidth: Math.max(2, height * 0.18),
-    pointerWidth: height,
-    pointerLength: Math.min(width * 0.5, height),
-  };
 }
 
 // App-wide cache of loaded source images keyed by their original sprite URL, so
@@ -99,16 +89,12 @@ export async function createSpriteNode(s: Sprite): Promise<Konva.Shape | null> {
   }
 
   if (isArrowSprite(s)) {
-    const geom = arrowGeometry(s.width, s.height);
-    return new Konva.Arrow({
+    return new Konva.Shape({
+      ...arrowShapeConfig(s),
       x: s.position.x,
       y: s.position.y,
-      points: geom.points,
-      stroke: s.stroke || "#000000",
-      fill: s.stroke || "#000000",
-      strokeWidth: geom.strokeWidth,
-      pointerWidth: geom.pointerWidth,
-      pointerLength: geom.pointerLength,
+      width: s.width,
+      height: s.height,
       offsetX: s.width / 2,
       offsetY: s.height / 2,
       rotation: s.rotation,

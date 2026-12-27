@@ -1,4 +1,5 @@
 import { generateId } from "../../helpers";
+import { ArrowStyle, ArrowTarget, followTargets } from "../../Sprites/arrow";
 import { Actions } from "../actions";
 import {
   backgroundFields,
@@ -76,12 +77,15 @@ export interface TextSprite extends BaseSprite {
   fontStyle?: string;
 }
 
-// A straight arrow rendered with a Konva Arrow node. Like an image sprite it is
-// box-based (position/width/height/rotation); the arrow geometry is derived
-// from that box (see arrowGeometry in helpers).
-export interface ArrowSprite extends BaseSprite {
+// An arrow. Like an image sprite it is box-based (position/width/height/
+// rotation): most run across the middle of their box, from its left side to its
+// right (see arrowDrawing in Sprites/arrow).
+export interface ArrowSprite extends BaseSprite, ArrowStyle {
   kind: "arrow";
-  stroke?: string;
+  // The objects the arrow's ends are connected to, and follow. An object that
+  // isn't on the frame is ignored.
+  startTarget?: ArrowTarget;
+  endTarget?: ArrowTarget;
 }
 
 // The canvas accepts all of these; branch on `kind` to render the right node.
@@ -178,7 +182,24 @@ const applySpriteFields = (
   return next;
 };
 
-// Writes an edited current frame back into the frames list. Motion between
+// Moving, resizing or turning an arrow by itself takes its ends off the objects
+// they were connected to. Moved together with one of them it stays connected.
+const GEOMETRY_FIELDS = ["positionX", "positionY", "position", "width", "rotation"];
+const withDetachedEnds = (
+  sprite: Sprite,
+  fields: Record<string, any>,
+  isPatched: (id: Sprite["id"]) => boolean,
+): Record<string, any> => {
+  if (!isArrowSprite(sprite) || !(sprite.startTarget || sprite.endTarget)) return fields;
+  if ("startTarget" in fields || "endTarget" in fields) return fields;
+  if (!GEOMETRY_FIELDS.some((f) => f in fields)) return fields;
+  const targets = [sprite.startTarget, sprite.endTarget];
+  if (targets.some((t) => t && isPatched(t.id))) return fields;
+  return { ...fields, startTarget: undefined, endTarget: undefined };
+};
+
+// Writes an edited current frame back into the frames list, with connected
+// arrows moved along with their objects. Motion between
 // frames is no longer stored on sprites: src/Animation/sample.ts derives it
 // from the two frames' sprites whenever it is drawn.
 const replaceFrame = (
@@ -186,6 +207,8 @@ const replaceFrame = (
   crtFrame: Frame,
 ): { frames: Array<Frame>; currentFrame: Frame } => {
   const crtFrameClone = structuredClone(crtFrame);
+  // Not every caller's frame has sprites yet (see SET_INITIAL_DATA).
+  if (crtFrameClone.sprites) crtFrameClone.sprites = followTargets(crtFrameClone.sprites);
   return {
     frames: frames.map((f) => (f.id === crtFrameClone.id ? crtFrameClone : f)),
     currentFrame: crtFrameClone,
@@ -372,7 +395,11 @@ export const frames = (
 
       const patched = (sprite: Sprite): Sprite | null => {
         const fields = patchById.get(sprite.id.toString());
-        return fields ? applySpriteFields(sprite, fields) : null;
+        if (!fields) return null;
+        return applySpriteFields(
+          sprite,
+          withDetachedEnds(sprite, fields, (id) => patchById.has(id.toString())),
+        );
       };
 
       const crtFrame = {
@@ -383,13 +410,15 @@ export const frames = (
       };
       const { frames: newFrames, currentFrame: newCurrentFrame } =
         replaceFrame(state.frames, crtFrame);
+      const byId = new Map(newCurrentFrame.sprites.map((s) => [s.id.toString(), s]));
       return {
         ...state,
         frames: newFrames,
         currentFrame: newCurrentFrame,
-        // Keep the selection in sync when an edited sprite is also selected, so
-        // the properties sidebar reflects the new values.
-        currentSprites: state.currentSprites.map((s) => patched(s) ?? s),
+        // Keep the selection in sync when an edited sprite, or an arrow that
+        // follows one, is also selected, so the properties sidebar reflects
+        // the new values.
+        currentSprites: state.currentSprites.map((s) => byId.get(s.id.toString()) ?? s),
       };
     }
     case Actions.REMOVE_SPRITES_BY_IDS: {
@@ -462,7 +491,7 @@ export const frames = (
 
       const newFrames = state.frames.map((f) =>
         f === target
-          ? { ...f, sprites: [...f.sprites, ...structuredClone(spritesToCopy)] }
+          ? { ...f, sprites: followTargets([...f.sprites, ...structuredClone(spritesToCopy)]) }
           : f,
       );
       return {
@@ -498,6 +527,19 @@ export const frames = (
         }
         return copy;
       });
+
+      // A copied arrow connects to the copies of its objects, and isn't
+      // connected to the ones that weren't copied.
+      const copyIdOf = new Map(originals.map((s, i) => [s.id.toString(), copies[i].id]));
+      const copiedTarget = (target: ArrowTarget | undefined) => {
+        const id = target && copyIdOf.get(target.id.toString());
+        return target && id !== undefined ? { ...target, id } : undefined;
+      };
+      for (const copy of copies) {
+        if (!isArrowSprite(copy)) continue;
+        if (copy.startTarget) copy.startTarget = copiedTarget(copy.startTarget);
+        if (copy.endTarget) copy.endTarget = copiedTarget(copy.endTarget);
+      }
 
       // On top of everything else, in the originals' stacking order.
       const crtFrame = {

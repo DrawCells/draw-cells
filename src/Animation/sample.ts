@@ -5,7 +5,8 @@
 //
 // `Sprite` is imported as a type only: the frames module pulls in Konva at
 // runtime.
-import type { Position, Sprite } from "../Frames/reducers/frames";
+import type { ArrowSprite, Position, Sprite } from "../Frames/reducers/frames";
+import { ArrowTarget, followTargets, isConnector } from "../Sprites/arrow";
 
 // How long a sprite that only exists on one side of a transition takes to
 // fade in or out.
@@ -26,6 +27,30 @@ const lerpPosition = (a: Position, b: Position, t: number): Position => ({
 });
 
 const isText = (s: Sprite): boolean => s.kind === "text";
+const isArrow = (s: Sprite): s is ArrowSprite => s.kind === "arrow";
+
+// The rotation to end on so that turning there from `a` goes the short way
+// round. Arrows are placed by their ends, which can take them past ±180°.
+const nearestTurn = (a: number, b: number): number =>
+  Math.abs(b - a) <= 180 ? b : a + ((((b - a) % 360) + 540) % 360) - 180;
+
+// An arrow end's connection part of the way through: it slides along the object
+// both frames connect it to, and is free when they differ.
+function lerpTarget(a: ArrowTarget | undefined, b: ArrowTarget | undefined, t: number) {
+  if (!a || !b || a.id.toString() !== b.id.toString()) return undefined;
+  return { id: a.id, x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) };
+}
+
+// The arrow's own part of a pose: its width and connections.
+function arrowPose(from: ArrowSprite, to: ArrowSprite, t: number): Partial<ArrowSprite> {
+  return {
+    startTarget: lerpTarget(from.startTarget, to.startTarget, t),
+    endTarget: lerpTarget(from.endTarget, to.endTarget, t),
+    ...(from.strokeWidth !== undefined && to.strokeWidth !== undefined
+      ? { strokeWidth: lerp(from.strokeWidth, to.strokeWidth, t) }
+      : {}),
+  };
+}
 
 // CIRCULAR: the arc from `from` to `to` that sweeps `from.angle` degrees
 // (default 90). For a sideways move, `circleDirection` 1 bows the arc
@@ -212,7 +237,12 @@ export function sampleSprite(
   if (!from || !to) return [];
 
   const position = movedPosition(from, to, t);
-  const rotation = lerp(from.rotation, to.rotation, t);
+  const connectors = isArrow(from) && isArrow(to) && isConnector(from) && isConnector(to);
+  const rotation = lerp(
+    from.rotation,
+    connectors ? nearestTurn(from.rotation, to.rotation) : to.rotation,
+    t,
+  );
   const opacity = lerp(from.opacity ?? 1, to.opacity ?? 1, t);
 
   if (isText(from) && isText(to) && (from as any).text !== (to as any).text) {
@@ -239,6 +269,7 @@ export function sampleSprite(
       ...(isText(from) && isText(to)
         ? { fontSize: lerp((from as any).fontSize, (to as any).fontSize, t) }
         : {}),
+      ...(isArrow(from) && isArrow(to) ? arrowPose(from, to, t) : {}),
     } as Sprite,
   ];
 }
@@ -269,6 +300,7 @@ export function transitionSeconds(earlier: Sprite[], later: Sprite[]): number {
  * Every sprite to draw `seconds` into the transition from the `earlier` frame
  * to the `later` one. Each sprite runs on its own duration and then holds.
  * Draw order follows the later frame, with sprites leaving it drawn on top.
+ * Connected arrows stay on their objects, whichever way those travel.
  */
 export function sampleFrames(
   earlier: Sprite[],
@@ -278,10 +310,10 @@ export function sampleFrames(
   const at = (from: Sprite | undefined, to: Sprite | undefined) =>
     sampleSprite(from, to, seconds / spriteSeconds(from, to));
 
-  return [
+  return followTargets([
     ...later.flatMap((to) => at(earlier.find((s) => sameId(s, to)), to)),
     ...earlier
       .filter((from) => !later.some((s) => sameId(s, from)))
       .flatMap((from) => at(from, undefined)),
-  ];
+  ]);
 }

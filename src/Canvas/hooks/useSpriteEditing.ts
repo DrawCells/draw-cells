@@ -63,6 +63,17 @@ export function useSpriteEditing({ stageReady }: { stageReady: boolean }) {
     }
   };
 
+  // Konva resizes by scaling. An arrow takes that into its size at every step
+  // instead, so its line and head don't stretch meanwhile.
+  const onTransform = () => {
+    for (const n of trRef.current?.nodes() ?? []) {
+      if (n.attrs.spriteKind !== "arrow") continue;
+      const width = Math.max(5, n.width() * Math.abs(n.scaleX()));
+      const height = Math.max(5, n.height() * Math.abs(n.scaleY()));
+      n.setAttrs({ width, height, offsetX: width / 2, offsetY: height / 2, scaleX: 1, scaleY: 1 });
+    }
+  };
+
   // Every transformed node is collected into one dispatch so resizing a
   // multi-selection is a single frame recompute and a single undo entry.
   const onTransformEnd = (e: any) => {
@@ -122,5 +133,5 @@ export function useSpriteEditing({ stageReady }: { stageReady: boolean }) {
     );
   };
 
-  return { trRef, shapeRefs, selectSprite, onTransformEnd, onDragEnd };
+  return { trRef, shapeRefs, selectSprite, onTransform, onTransformEnd, onDragEnd };
 }

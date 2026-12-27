@@ -5,11 +5,11 @@ import { ReactNode, useEffect } from "react";
 import { useDrag } from "react-dnd";
 import { getEmptyImage } from "react-dnd-html5-backend";
 import { useSelector } from "react-redux";
-import { arrowGeometry } from "../../helpers";
+import { arrowDrawing } from "../../Sprites/arrow";
 import { canvasFontFamily } from "../../Sprites/fonts";
 import State from "../../stateInterface";
 import { cssVar } from "../../ui/tokens";
-import { PRESET_DRAG_TYPE, PresetDragItem, PresetId, presetSprite, TEXT_PRESETS } from "../presets";
+import { ARROW_PRESETS, ArrowPreset, PRESET_DRAG_TYPE, PresetDragItem, PresetId, presetSprite, TEXT_PRESETS } from "../presets";
 import { usePlacePreset } from "../usePlacePreset";
 
 const FONT_STACK = {
@@ -44,20 +44,44 @@ export function TextPanel() {
   );
 }
 
-// The left panel's Arrows tab. For now a plain arrow; its ends, line and
-// colour are set on the canvas once it's there.
+// Each arrow preset's picture, from the design.
+const ARROW_PICTURES: Record<ArrowPreset["id"], ReactNode> = {
+  "arrow-activation": <path d="M10 20h72M74 13l8 7-8 7" />,
+  "arrow-inhibition": (
+    <>
+      <path d="M10 20h70" />
+      <path d="M81 11v18" strokeWidth="3" />
+    </>
+  ),
+  "arrow-reversible": <path d="M10 15h72M76 10l6 5M86 25H14M20 30l-6-5" />,
+  "arrow-curved": <path d="M10 30C30 4 62 4 82 24M73 22l9 2-1-9" />,
+  "arrow-dashed": (
+    <>
+      <path d="M10 20h72" strokeDasharray="5 6" />
+      <path d="M74 13l8 7-8 7" />
+    </>
+  ),
+  "arrow-double": <path d="M14 20h68M74 13l8 7-8 7M22 13l-8 7 8 7" />,
+  "arrow-elbow": <path d="M10 30h34V10h38M74 3l8 7-8 7" />,
+  "arrow-cycle": <path d="M60 9a14 14 0 1 1-24 2M30 6l6 5-7 3" />,
+  "arrow-block": <path d="M10 14h54V6l22 14-22 14v-8H10z" fill="#E3F1E9" stroke="#1C5A40" />,
+};
+
+// The left panel's Arrows tab: the kinds of arrow to click onto the slide or
+// drag where they should go.
 export function ArrowsPanel() {
   return (
     <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", p: "12px 12px 24px" }}>
-      <Intro>Click to add to the slide, or drag it where you want it.</Intro>
+      <Intro>Drag onto the slide, then drag either end onto an object to connect it.</Intro>
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1, mt: "10px" }}>
-        <PresetButton preset="arrow" label="Add Arrow" variant="tile">
-          <svg width="96" height="40" viewBox="0 0 96 40" fill="none" stroke="#17221D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M10 20h72" />
-            <path d="M74 13l8 7-8 7" />
-          </svg>
-          <span>Arrow</span>
-        </PresetButton>
+        {ARROW_PRESETS.map((p) => (
+          <PresetButton key={p.id} preset={p.id} label={`Add ${p.label}`} variant="tile">
+            <svg width="96" height="40" viewBox="0 0 96 40" fill="none" stroke="#17221D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {ARROW_PICTURES[p.id]}
+            </svg>
+            <span>{p.label}</span>
+          </PresetButton>
+        ))}
       </Box>
     </Box>
   );
@@ -128,18 +152,24 @@ export function PresetDragPreview({ preset }: { preset: PresetId }) {
   const height = sprite.height * scale;
 
   if (sprite.kind === "arrow") {
-    const { strokeWidth, pointerWidth, pointerLength } = arrowGeometry(width, height);
-    const mid = height / 2;
-    const colour = sprite.stroke || "#000000";
+    // Drawn in canvas units and scaled, turned about the middle of its box.
+    const { color, parts } = arrowDrawing(sprite);
     return (
-      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ display: "block", overflow: "visible", opacity: 0.85 }} aria-hidden="true">
-        <line x1={0} y1={mid} x2={width - pointerLength} y2={mid} stroke={colour} strokeWidth={strokeWidth} />
-        <polygon
-          points={`${width - pointerLength},${mid - pointerWidth / 2} ${width},${mid} ${width - pointerLength},${mid + pointerWidth / 2}`}
-          fill={colour}
-          stroke={colour}
-          strokeWidth={strokeWidth}
-        />
+      <svg width={width} height={height} viewBox={`0 0 ${sprite.width} ${sprite.height}`} style={{ display: "block", overflow: "visible", opacity: 0.85 }} aria-hidden="true">
+        <g transform={`rotate(${sprite.rotation} ${sprite.width / 2} ${sprite.height / 2})`}>
+          {parts.map((part) => (
+            <path
+              key={part.d}
+              d={part.d}
+              fill={part.fill ?? "none"}
+              stroke={part.strokeWidth ? color : "none"}
+              strokeWidth={part.strokeWidth}
+              strokeDasharray={part.dash?.join(" ")}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ))}
+        </g>
       </svg>
     );
   }
