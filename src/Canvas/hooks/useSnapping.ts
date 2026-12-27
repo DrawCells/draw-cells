@@ -18,13 +18,16 @@ type Point = { x: number; y: number };
 const boxOf = (node: any) =>
   node.getClientRect({ relativeTo: node.getLayer(), skipShadow: true, skipStroke: true });
 
+// Whether a rotation is at an angle, give or take full turns and rounding.
+const isAtAngle = (rotation: number, angle: number) => {
+  const turns = (rotation - angle) / 360;
+  return Math.abs(turns - Math.round(turns)) * 360 < 0.01;
+};
+
 // Whether the transformer is upright, so that its handles move the left, right,
 // top and bottom of what it holds. When it's turned they don't, and resizing
 // doesn't align.
-const isUpright = (tr: any) => {
-  const turns = tr.rotation() / 360;
-  return Math.abs(turns - Math.round(turns)) * 360 < 0.01;
-};
+const isUpright = (tr: any) => isAtAngle(tr.rotation(), 0);
 
 // The angles rotating snaps to: every multiple of 30° and of 45°.
 export const ROTATION_SNAPS = Array.from({ length: 24 }, (_, i) => i * 15).filter(
@@ -46,6 +49,8 @@ const ROTATION_SNAP_DISTANCE = 4;
 // - `guidesRef`: the alignment lines to draw meanwhile. A ref, as the canvas
 //   already redraws on every move and needs no React render. `onTransform`
 //   updates them after each resize step and `clearGuides` removes them.
+// - `rotatingRef`: set while the rotate handle is dragged, for the angle label;
+//   `snapped` when it's held at one of ROTATION_SNAPS.
 export function useSnapping(
   trRef: RefObject<any>,
   shapeRefs: RefObject<Record<string, any>>,
@@ -58,6 +63,7 @@ export function useSnapping(
   const gridActive = showGrid && gridSnap;
 
   const guidesRef = useRef<Guide[]>([]);
+  const rotatingRef = useRef<{ snapped: boolean } | null>(null);
   const handledEvent = useRef<any>(null);
 
   // What the given nodes can line up with: every other object, and the canvas.
@@ -99,6 +105,7 @@ export function useSnapping(
   const clearGuides = () => {
     handledEvent.current = null;
     guidesRef.current = [];
+    rotatingRef.current = null;
     trRef.current?.getLayer()?.batchDraw();
   };
 
@@ -193,11 +200,18 @@ export function useSnapping(
   const onTransform = (e: any) => {
     const tr = trRef.current;
     guidesRef.current = [];
-    if (!tr || e.evt?.altKey || tr.getActiveAnchor() === "rotater" || !isUpright(tr)) return;
+    if (!tr) return;
+    if (tr.getActiveAnchor() === "rotater") {
+      const snapped =
+        !e.evt?.altKey && ROTATION_SNAPS.some((angle) => isAtAngle(tr.rotation(), angle));
+      rotatingRef.current = { snapped };
+      return;
+    }
+    if (e.evt?.altKey || !isUpright(tr)) return;
     const nodes: any[] = tr.nodes();
     if (nodes.length === 0) return;
     guidesRef.current = alignmentGuides(unionBox(nodes.map(boxOf)), boxesToAlignWith(nodes));
   };
 
-  return { guidesRef, onDragMove, snapAnchor, onTransform, clearGuides };
+  return { guidesRef, rotatingRef, onDragMove, snapAnchor, onTransform, clearGuides };
 }

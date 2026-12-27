@@ -47,6 +47,7 @@ import FrameTitle from "./FrameTitle";
 import ObjectToolbar, { ROTATE_ANCHOR_OFFSET } from "./ObjectToolbar";
 import { CustomDragLayer } from "./CustomDragLayer";
 import PropertiesBar from "./PropertiesBar";
+import RotationLabel from "./RotationLabel";
 
 export default function AnimationCanvasContainer() {
   const isAiBusy = useSelector((state: State) => state.sidebars.isAiBusy);
@@ -468,6 +469,7 @@ function AnimationCanvas() {
                       />
                     )}
                     <AlignmentGuides guidesRef={snapping.guidesRef} scale={scale} />
+                    <RotationLabel rotatingRef={snapping.rotatingRef} trRef={editing.trRef} />
                   </Layer>
                 </Stage>
               </React.Suspense>

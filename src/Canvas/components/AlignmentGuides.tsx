@@ -5,7 +5,7 @@ import { Shape } from "react-konva";
 import { Guide } from "../alignment";
 
 // Pink, to stand apart from the green selection outline and the grey grid.
-const GUIDE_COLOR = "#E5337E";
+export const GUIDE_COLOR = "#E5337E";
 
 // The lines showing what the object being moved or resized is aligned with.
 // They are read from the ref on each redraw of the layer, which moving and
