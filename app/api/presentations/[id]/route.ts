@@ -18,7 +18,7 @@ export async function GET(
   const { id } = await params;
   const { data, error } = await supabaseAdmin
     .from("presentations")
-    .select("id, title, frames, canvas_width, canvas_height")
+    .select("id, user_id, title, frames, canvas_width, canvas_height")
     .eq("id", id)
     .single();
 
@@ -26,8 +26,22 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
+  // The editor teaches its owner how it works until they first put something
+  // on a slide (profiles.started_at, set by the save route). A viewer of a
+  // shared link never sees it.
+  let firstRun = false;
+  if (data.user_id === user.uid) {
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("started_at")
+      .eq("id", user.uid)
+      .maybeSingle();
+    firstRun = Boolean(profile) && !profile?.started_at;
+  }
+
   return NextResponse.json({
     id: data.id,
+    firstRun,
     title: data.title,
     frames: data.frames ?? [],
     canvasWidth: data.canvas_width,

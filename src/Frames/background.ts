@@ -119,6 +119,10 @@ export function backgroundName(key: string): string {
 export const isNoBackground = (bg: FrameBackground) =>
   !bg.url && (bg.color ?? DEFAULT_BACKGROUND_COLOR).toUpperCase() === DEFAULT_BACKGROUND_COLOR;
 
+// Whether a frame has anything on it: an object, or a background.
+export const frameHasContent = (frame: FrameBackgroundFields & { sprites?: unknown[] | null }) =>
+  (frame.sprites?.length ?? 0) > 0 || !isNoBackground(frameBackground(frame));
+
 // What the panels call a frame's background: the image's name, the colour's
 // name, "Custom" for a colour picked by hand, or "None".
 export function backgroundLabel(bg: FrameBackground): string {

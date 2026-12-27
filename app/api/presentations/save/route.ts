@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "../../../../lib/auth";
 import { createSupabaseServerClient } from "../../../../lib/supabaseServer";
+import { frameHasContent } from "../../../../src/Frames/background";
 
 // Status codes matter here: the editor retries 5xx, asks the user to sign in
 // on 401, and reports anything else as a save that won't go through (see
@@ -80,6 +81,18 @@ export async function POST(req: NextRequest) {
     if (error) throw error;
     if (!updated?.length) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+
+    // The first save with something on a slide marks the user as started,
+    // which ends the editor's first-run teaching for good. Only matches while
+    // it's unset; a failure here doesn't fail the save.
+    if (Array.isArray(frames) && frames.some((f: any) => f && frameHasContent(f))) {
+      const { error: startedError } = await supabase
+        .from("profiles")
+        .update({ started_at: new Date().toISOString() })
+        .eq("id", user.uid)
+        .is("started_at", null);
+      if (startedError) console.error("Failed to mark the user as started", startedError);
     }
 
     return NextResponse.json({ success: true });
