@@ -193,6 +193,25 @@ const PATHS = {
       <path d="M13 18l-1 1a4 4 0 0 1-6-6l1-1" />
     </>
   ),
+  // A frame background: a picture.
+  image: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <circle cx="9" cy="10" r="2" />
+      <path d="m21 16-5-5-9 9" />
+    </>
+  ),
+  // Delete from every frame: a bin in front of the frames it's in.
+  "trash-all": (
+    <>
+      <path d="M9 3h11a1 1 0 0 1 1 1v9" opacity=".55" />
+      <path d="M6.5 5.5h11a1 1 0 0 1 1 1v3" opacity=".8" />
+      <path d="M3 10h12" />
+      <path d="M7.5 13.5v4M10.5 13.5v4" />
+      <path d="M4.5 10l.8 9.2a1.6 1.6 0 0 0 1.6 1.3h4.2a1.6 1.6 0 0 0 1.6-1.3L13.5 10" />
+      <path d="M7 10V8h4v2" />
+    </>
+  ),
   "to-front": <path d="M12 19V5M6 11l6-6 6 6" />,
   "to-back": <path d="M12 5v14M6 13l6 6 6-6" />,
 } satisfies Record<string, React.ReactNode>;

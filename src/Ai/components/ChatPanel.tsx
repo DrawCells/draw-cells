@@ -9,12 +9,15 @@ import {
   CircularProgress,
   IconButton,
   InputBase,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import { useParams } from "next/navigation";
 import React, { useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import State from "../../stateInterface";
+import Icon from "../../ui/Icon";
+import { cssVar } from "../../ui/tokens";
 import { takePendingPrompt } from "../pendingPrompt";
 import { ChatPhase, PlanView, TranscriptEntry, useAiChat } from "../useAiChat";
 
@@ -233,6 +236,10 @@ function Chat({ presentationId }: { presentationId: string }) {
   const loadedPresentationId = useSelector(
     (state: State) => state.canvas.loadedPresentationId,
   );
+  const frameNo = useSelector(
+    (state: State) =>
+      state.frames.frames.findIndex((f) => f.id === state.frames.currentFrame.id) + 1,
+  );
 
   // A prompt typed on the home page ("Generate") is sent as the first message,
   // once the chat is restored and the presentation's own frames are in the
@@ -263,27 +270,56 @@ function Chat({ presentationId }: { presentationId: string }) {
         minHeight: 0,
       }}
     >
-      {transcript.length > 0 && (
+      {/* The panel's heading, now that the sidebar has no tab bar above it. */}
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: "10px",
+          p: "12px 10px 12px 16px",
+          borderBottom: `1px solid ${cssVar("hairline")}`,
+          flexShrink: 0,
+        }}
+      >
         <Box
+          component="span"
           sx={{
-            display: "flex",
-            justifyContent: "flex-end",
-            px: 1,
-            pt: 0.5,
+            width: 32,
+            height: 32,
+            borderRadius: "9px",
+            bgcolor: cssVar("brand"),
+            color: cssVar("mint"),
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
             flexShrink: 0,
           }}
         >
-          <Button
-            size="small"
-            startIcon={<RestartAltIcon fontSize="small" />}
-            onClick={reset}
-            disabled={isBusy}
-            sx={{ color: "#5b6762", textTransform: "none" }}
-          >
-            New conversation
-          </Button>
+          <Icon name="sparkle" size={16} />
         </Box>
-      )}
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Box component="h2" sx={{ m: 0, font: `600 14px ${cssVar("font-sans")}`, color: cssVar("ink") }}>
+            Assistant
+          </Box>
+          <Box component="p" sx={{ m: "2px 0 0", font: `500 12px ${cssVar("font-sans")}`, color: cssVar("muted") }}>
+            Sees frame {frameNo} and your selection
+          </Box>
+        </Box>
+        {transcript.length > 0 && (
+          <Tooltip title="New conversation">
+            <span style={{ display: "inline-flex" }}>
+              <IconButton
+                aria-label="New conversation"
+                onClick={reset}
+                disabled={isBusy}
+                sx={{ width: 32, height: 32, borderRadius: cssVar("radius-md"), color: cssVar("ink-3") }}
+              >
+                <RestartAltIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
+      </Box>
 
       <Box
         ref={scrollRef}

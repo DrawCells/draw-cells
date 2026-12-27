@@ -4,13 +4,14 @@ import React from "react";
 import { Text } from "react-konva";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import { editTextOnCanvas } from "../Canvas/actions";
+import { canvasFontFamily } from "./fonts";
 
 // A text box rendered as a Konva Text node. Double-clicking overlays a native
 // <textarea> positioned over the node so the user can edit it in place.
 //
 // Editing is driven imperatively from the dblclick handler (rather than from a
 // useEffect) so React Strict Mode's double-invoked effects can't tear down the
-// textarea mid-edit. The Text tool opens it too, through `textToEdit` in the
+// textarea mid-edit. The Text tab opens it too, through `textToEdit` in the
 // canvas state; that effect only starts an edit and never tears one down.
 const CanvasText = React.forwardRef(
   (
@@ -164,7 +165,7 @@ const CanvasText = React.forwardRef(
         spriteKind="text"
         text={text}
         fontSize={fontSize}
-        fontFamily={fontFamily || "Arial"}
+        fontFamily={canvasFontFamily(fontFamily)}
         fontStyle={fontStyle || "normal"}
         fill={fill || "#000000"}
         align={align || "left"}

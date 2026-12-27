@@ -1,14 +1,14 @@
-import { Box, ButtonBase, InputBase } from "@mui/material";
+import { Box, InputBase } from "@mui/material";
 import InfiniteScroll from "react-infinite-scroll-component";
-import { Fragment, useEffect, useRef, useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import { LibraryGroup, loadSprites, setLibraryGroup } from "../actions";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useDispatch, useSelector, useStore } from "react-redux";
+import { loadSprites } from "../actions";
 import State from "../../stateInterface";
 import { libraryEntry } from "../../Sprites/libraryEntry";
 import { LibraryTile, LibraryTileSkeleton, VariantPanel } from "../../Sprites/LibraryTile";
 import Icon from "../../ui/Icon";
 import { cssVar } from "../../ui/tokens";
-import BackgroundsSection from "./BackgroundsSection";
+import { useKeepScroll } from "../useKeepScroll";
 
 interface SpriteInfo {
   id?: string;
@@ -20,6 +20,9 @@ interface SpriteInfo {
 }
 
 const PAGE_SIZE = 20;
+// One page request at a time, even across a remount, so a page can't be
+// asked for twice and added twice.
+let pageInFlight = false;
 
 // Signs the preview of the tile's default image (its first variant).
 async function resolveSpriteImageUrl(id: string, sprite: SpriteInfo): Promise<SpriteInfo> {
@@ -46,25 +49,18 @@ async function resolveSpriteImageUrl(id: string, sprite: SpriteInfo): Promise<Sp
   };
 }
 
-const GROUPS: { value: LibraryGroup; label: string }[] = [
-  { value: "objects", label: "Objects" },
-  { value: "backgrounds", label: "Backgrounds" },
-];
-
-// The left sidebar's Library tab: the search bar, the Objects / Backgrounds
-// pills, then the illustrations or the backgrounds library. Searching looks
-// through the illustrations, so it switches to Objects.
+// The left sidebar's Library tab: the search bar over the illustrations.
 export default function SpritesSection({ active }: { active: boolean }) {
-  const group = useSelector((state: State) => state.sidebars.libraryGroup);
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState<SpriteInfo[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const dispatch = useDispatch();
   const sprites = useSelector((state: State) => state.sidebars.sprites);
-  const hasLoadedOnceRef = useRef(false);
+  const store = useStore<State>();
   const searchIdRef = useRef(0);
-  const [page, setPage] = useState(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const keepScroll = useKeepScroll(scrollRef, active);
   // The one illustration whose variants are open, by id.
   const [openVariants, setOpenVariants] = useState<string | null>(null);
 
@@ -103,42 +99,37 @@ export default function SpritesSection({ active }: { active: boolean }) {
     runSearch();
   }, [debouncedSearchTerm, active]);
 
-  // Paginated fetch — only runs when there is no active search term.
-  useEffect(() => {
-    if (
-      debouncedSearchTerm ||
-      !active ||
-      sprites.hasEnded ||
-      (hasLoadedOnceRef.current && page === 0)
-    ) {
-      return;
-    }
-
-    const getSprites = async () => {
-      if (page === 0) hasLoadedOnceRef.current = true;
-
-      const res = await fetch(
-        `/api/sprites?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
-      );
+  // Loads the next page of the library onto the end of the stored list. The
+  // offset is the list's length, so the list survives the panel being hidden
+  // or the editor being left, and a page is never added twice.
+  const loadNextPage = useCallback(async () => {
+    const { list, hasEnded } = store.getState().sidebars.sprites;
+    if (pageInFlight || hasEnded) return;
+    pageInFlight = true;
+    try {
+      const res = await fetch(`/api/sprites?limit=${PAGE_SIZE}&offset=${list.length}`);
+      if (!res.ok) throw new Error(`Loading sprites failed: ${res.status}`);
       const data = await res.json();
       const entries = (data.sprites || []) as SpriteInfo[];
-
-      const list = await Promise.all(
+      const resolved = await Promise.all(
         entries.map((sprite) => resolveSpriteImageUrl(sprite.id ?? "", sprite)),
       );
+      dispatch(loadSprites({ sprites: resolved, hasEnded: data.hasEnded ?? entries.length < PAGE_SIZE }));
+    } catch (error) {
+      console.error(error);
+    } finally {
+      pageInFlight = false;
+    }
+  }, [dispatch, store]);
 
-      dispatch(
-        loadSprites({
-          sprites: list,
-          hasEnded: data.hasEnded ?? entries.length < PAGE_SIZE,
-        }),
-      );
-    };
-
-    getSprites();
-  }, [dispatch, active, sprites.hasEnded, page, debouncedSearchTerm]);
-
-  const handleNext = () => setPage((prev) => prev + 1);
+  // While the illustrations show, keep loading until the list can scroll;
+  // after that, InfiniteScroll asks for more near the bottom.
+  const browsing = active && !debouncedSearchTerm;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!browsing || sprites.hasEnded || !el) return;
+    if (el.scrollHeight <= el.clientHeight + 1) void loadNextPage();
+  }, [browsing, sprites.list.length, sprites.hasEnded, loadNextPage]);
 
   const displaySprites = debouncedSearchTerm ? searchResults : sprites.list;
   const hasMore = !debouncedSearchTerm && !sprites.hasEnded;
@@ -183,54 +174,26 @@ export default function SpritesSection({ active }: { active: boolean }) {
             type="search"
             placeholder="Search illustrations or tags"
             value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-              if (e.target.value && group !== "objects") dispatch(setLibraryGroup("objects"));
-            }}
+            onChange={(e) => setSearchTerm(e.target.value)}
             autoComplete="off"
             inputProps={{ "aria-label": "Search library" }}
             sx={{ flex: 1, font: `500 12px ${cssVar("font-sans")}`, color: cssVar("ink"), "& input": { p: 0 } }}
           />
         </Box>
-        <Box role="radiogroup" aria-label="Library" sx={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-          {GROUPS.map((g) => {
-            const on = g.value === group;
-            return (
-              <ButtonBase
-                key={g.value}
-                role="radio"
-                aria-checked={on}
-                onClick={() => dispatch(setLibraryGroup(g.value))}
-                sx={{
-                  p: "6px 12px",
-                  borderRadius: "999px",
-                  border: `1px solid ${on ? cssVar("brand") : cssVar("line")}`,
-                  bgcolor: on ? cssVar("brand") : cssVar("surface"),
-                  color: on ? "#fff" : cssVar("ink-3"),
-                  font: `500 12px ${cssVar("font-sans")}`,
-                  whiteSpace: "nowrap",
-                  "&:hover": on ? undefined : { borderColor: cssVar("line-accent") },
-                  "&.Mui-focusVisible": { outline: `2px solid ${cssVar("accent")}`, outlineOffset: 2 },
-                }}
-              >
-                {g.label}
-              </ButtonBase>
-            );
-          })}
-        </Box>
       </Box>
       <Box
         id="sprites-scroll"
+        ref={scrollRef}
+        onScroll={keepScroll}
         sx={{
           flex: 1,
           minHeight: 0,
           overflowY: "auto",
-          display: group === "objects" ? "block" : "none",
         }}
       >
         <InfiniteScroll
           dataLength={displaySprites.length}
-          next={handleNext}
+          next={loadNextPage}
           hasMore={hasMore}
           loader={null}
           scrollableTarget="sprites-scroll"
@@ -296,15 +259,6 @@ export default function SpritesSection({ active }: { active: boolean }) {
             )}
           </Box>
         </InfiniteScroll>
-      </Box>
-      <Box
-        sx={{
-          flex: 1,
-          minHeight: 0,
-          display: group === "backgrounds" ? "block" : "none",
-        }}
-      >
-        <BackgroundsSection active={active && group === "backgrounds"} />
       </Box>
     </Box>
   );

@@ -3,24 +3,30 @@ import { useDispatch, useSelector } from "react-redux";
 import {
   duplicateSpritesByIds,
   groupSpritesByIds,
-  removeSpritesByIds,
   ungroupSpritesByIds,
 } from "../../Frames/actions";
+import { LeftPanelTab, openLeftPanel } from "../../Sidebars/actions";
 import State from "../../stateInterface";
-import { setActiveTool, setShowGrid } from "../actions";
-import { TOOL_SHORTCUTS } from "../tools";
+import { setShowGrid } from "../actions";
+import { useDeleteSprites } from "../deleteSelection";
 
-// Canvas keyboard shortcuts: V, H, T and A pick a tool and Escape goes back to
-// Select; ⌘' shows or hides the grid, ⌘G groups the selection and ⌘⇧G
-// ungroups it, ⌘D duplicates it, and Delete or Backspace removes it from the
-// current frame (Ctrl on other platforms). Ignored while typing in a field and
-// while a dialog or menu is open.
+// Single keys that open a left panel tab.
+const TAB_SHORTCUTS: Record<string, LeftPanelTab> = {
+  t: "text",
+  a: "arrows",
+};
+
+// Canvas keyboard shortcuts: T and A open the Text and Arrows tabs; ⌘' shows
+// or hides the grid, ⌘G groups the selection and ⌘⇧G ungroups it, ⌘D
+// duplicates it, Delete or Backspace removes it from the current frame and
+// with Shift from every frame (Ctrl on other platforms). Ignored while typing
+// in a field and while a dialog or menu is open.
 export function useCanvasShortcuts() {
   const dispatch = useDispatch();
   const isAiBusy = useSelector((state: State) => state.sidebars.isAiBusy);
   const selectedSprites = useSelector((state: State) => state.frames.currentSprites);
   const showGrid = useSelector((state: State) => state.canvas.showGrid);
-  const activeTool = useSelector((state: State) => state.canvas.activeTool);
+  const { deleteHere, deleteEverywhere } = useDeleteSprites();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -37,16 +43,11 @@ export function useCanvasShortcuts() {
       ) {
         return;
       }
-      // Picking a tool edits nothing, so it stays available while the AI works.
-      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-        const tool = TOOL_SHORTCUTS[e.key.toLowerCase()];
-        if (tool) {
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !isAiBusy) {
+        const tab = TAB_SHORTCUTS[e.key.toLowerCase()];
+        if (tab) {
           e.preventDefault();
-          dispatch(setActiveTool(tool));
-          return;
-        }
-        if (e.key === "Escape" && activeTool !== "select") {
-          dispatch(setActiveTool("select"));
+          dispatch(openLeftPanel(tab));
           return;
         }
       }
@@ -61,7 +62,8 @@ export function useCanvasShortcuts() {
       if ((e.key === "Delete" || e.key === "Backspace") && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (ids.length === 0) return;
         e.preventDefault();
-        dispatch(removeSpritesByIds(ids));
+        if (e.shiftKey) deleteEverywhere(ids);
+        else deleteHere(ids);
         return;
       }
       if (e.metaKey || e.ctrlKey) {
@@ -80,5 +82,5 @@ export function useCanvasShortcuts() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [dispatch, selectedSprites, isAiBusy, showGrid, activeTool]);
+  }, [dispatch, selectedSprites, isAiBusy, showGrid, deleteHere, deleteEverywhere]);
 }

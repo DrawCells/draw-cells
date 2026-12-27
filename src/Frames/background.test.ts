@@ -51,7 +51,8 @@ test("library images are named from their file", () => {
   assert.equal(backgroundName("backgrounds/nested/Tissue.png?x=1"), "Tissue");
   assert.equal(backgroundLabel({ color: "#fbf7ee" }), "Cream");
   assert.equal(backgroundLabel({ color: "#123456" }), "Custom");
-  assert.equal(backgroundLabel({}), "White");
+  assert.equal(backgroundLabel({}), "None");
+  assert.equal(backgroundLabel({ color: "#ffffff" }), "None");
 });
 
 test("a colour background is one rectangle of that colour", () => {

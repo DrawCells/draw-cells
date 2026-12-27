@@ -1,6 +1,7 @@
 import Konva from "konva";
 import { backdropShapes, FrameBackground } from "./Frames/background";
 import { isArrowSprite, isTextSprite, Sprite } from "./Frames/reducers/frames";
+import { canvasFontFamily } from "./Sprites/fonts";
 
 // Generates a globally-unique, opaque id for sprites and frames. Using a UUID
 // (instead of a monotonic counter derived from array order or the max existing
@@ -82,7 +83,7 @@ export async function createSpriteNode(s: Sprite): Promise<Konva.Shape | null> {
       y: s.position.y,
       text: s.text,
       fontSize: s.fontSize,
-      fontFamily: s.fontFamily || "Arial",
+      fontFamily: canvasFontFamily(s.fontFamily),
       fontStyle: s.fontStyle || "normal",
       fill: s.fill || "#000000",
       align: s.align || "left",

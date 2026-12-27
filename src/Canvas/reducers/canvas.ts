@@ -3,7 +3,6 @@ import { Actions as FramesActions } from '../../Frames/actions'
 import { DEFAULT_CANVAS_HEIGHT, DEFAULT_CANVAS_WIDTH } from '../../constants'
 import { DEFAULT_GRID_SIZE } from '../grid'
 import { clampScale } from '../viewport'
-import type { CanvasTool } from '../tools'
 
 const initialState: CanvasState = {
   scale: 1,
@@ -13,8 +12,24 @@ const initialState: CanvasState = {
   gridSize: DEFAULT_GRID_SIZE,
   gridSnap: true,
   loadedPresentationId: null,
-  activeTool: 'select',
   textToEdit: null,
+  deleteNotice: null,
+}
+
+// What the toast after a delete says, and what it can still do.
+export interface DeleteNotice {
+  ids: Array<number | string>
+  // "1.5 ml tube", "“50 µL per well”", "3 items".
+  name: string
+  // Removed from every frame, or only from frame `frameNo`.
+  everywhere: boolean
+  frameNo: number
+  // How many frames it was removed from.
+  frameCount: number
+  // Other frames that still have it, after a delete from this frame only.
+  inOtherFrames: number
+  // Undo steps the toast's Undo takes back.
+  steps: number
 }
 
 interface Action {
@@ -36,11 +51,11 @@ export interface CanvasState {
   // The presentation whose load last landed in the store. Until it equals the
   // open presentation's id, the frames may still be another one's.
   loadedPresentationId: string | null
-  // The tool picked in the canvas tool bar. Not saved or undoable.
-  activeTool: CanvasTool
-  // A text box whose in-place editor should open, set when the Text tool
-  // places one; CanvasText opens it and clears this.
+  // A text box whose in-place editor should open, set when the Text tab
+  // adds one; CanvasText opens it and clears this.
   textToEdit: number | string | null
+  // The toast offering to undo the last delete, while it shows.
+  deleteNotice: DeleteNotice | null
 }
 
 export const canvas = (state: CanvasState = initialState, action: Action): CanvasState => {
@@ -65,16 +80,16 @@ export const canvas = (state: CanvasState = initialState, action: Action): Canva
         scale: clampScale(payload.scale),
       }
     }
-    case Actions.SET_ACTIVE_TOOL: {
-      return {
-        ...state,
-        activeTool: payload.tool,
-      }
-    }
     case Actions.EDIT_TEXT_ON_CANVAS: {
       return {
         ...state,
         textToEdit: payload.spriteId,
+      }
+    }
+    case Actions.SET_DELETE_NOTICE: {
+      return {
+        ...state,
+        deleteNotice: payload.notice,
       }
     }
     case Actions.SET_GRID_SNAP: {

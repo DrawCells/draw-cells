@@ -9,7 +9,7 @@ import Icon from "../../../ui/Icon";
 import { cssVar } from "../../../ui/tokens";
 import { toggleFrames } from "../../actions";
 import { SectionTitle } from "../properties/controls";
-import ContinueFrameTile from "./ContinueFrameTile";
+import AddFrameTile from "./AddFrameTile";
 import FrameTile from "./FrameTile";
 import { Caption, StripIconButton } from "./controls";
 import TransitionConnector from "./TransitionConnector";
@@ -58,7 +58,7 @@ export default function OpenStrip() {
             <FrameTile frame={frame} index={i} isCurrent={frame.id === currentFrame.id} />
           </React.Fragment>
         ))}
-        <ContinueFrameTile />
+        <AddFrameTile />
       </Box>
     </Box>
   );
