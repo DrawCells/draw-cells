@@ -29,6 +29,10 @@ export interface ArrowStyle {
   endCap?: ArrowCap;
   dash?: ArrowDash;
   path?: ArrowPath;
+  // How far a curved arrow bows out at its middle, as a fraction of its
+  // length: to the left of the way it points when positive (up, when it points
+  // right), to the right when negative. Half its length is a half circle.
+  bend?: number;
 }
 
 export const DEFAULT_ARROW_COLOR = "#000000";
@@ -43,6 +47,17 @@ export const arrowPath = (s: ArrowStyle): ArrowPath => s.path ?? "straight";
 export const arrowStartCap = (s: ArrowStyle): ArrowCap => s.startCap ?? "none";
 export const arrowEndCap = (s: ArrowStyle): ArrowCap => s.endCap ?? "arrow";
 export const arrowDash = (s: ArrowStyle): ArrowDash => s.dash ?? "solid";
+// How much the arrow bends as it's drawn: a straight one not at all.
+export const DEFAULT_BEND = 0.225;
+export const MAX_BEND = 1;
+export const arrowBend = (s: ArrowStyle): number =>
+  arrowPath(s) === "curved" ? s.bend ?? DEFAULT_BEND : 0;
+// Whether the arrow can be bent by its middle, which turns a straight one into
+// a curve.
+export const isBendable = (s: ArrowStyle): boolean => {
+  const path = arrowPath(s);
+  return path === "straight" || path === "curved";
+};
 export const arrowStrokeWidth = (s: ArrowStyle & { height: number }): number =>
   s.strokeWidth ?? Math.max(2, s.height * 0.18);
 
@@ -124,21 +139,28 @@ interface Line {
   reach: Position[];
 }
 
-function lineOf(path: ArrowPath, width: number, height: number, rotation: number): Line {
+function lineOf(path: ArrowPath, width: number, height: number, rotation: number, bend: number): Line {
   const mid = height / 2;
   const start = { x: 0, y: mid };
   const end = { x: width, y: mid };
 
   if (path === "curved") {
-    // Bows to the left of the way it points: up, when it points right.
-    const lift = width * 0.3;
-    const c1 = { x: width * 0.25, y: mid - lift };
-    const c2 = { x: width * 0.75, y: mid - lift };
+    // A circle's arc, as near as one curve gets to it.
+    const lift = (width * bend * 4) / 3;
+    const inset = (width * (1 - 4 * bend * bend)) / 3;
+    const c1 = { x: inset, y: mid - lift };
+    const c2 = { x: width - inset, y: mid - lift };
+    const on = (t: number, a: number, b: number, c: number, d: number) =>
+      (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t ** 2 * c + t ** 3 * d;
     return {
       d: `M${pt(start)} C${pt(c1)} ${pt(c2)} ${pt(end)}`,
       start: { at: start, angle: angleBetween(c1, start) },
       end: { at: end, angle: angleBetween(c2, end) },
-      reach: [start, end, { x: width / 2, y: mid - lift * 0.75 }],
+      // Past a half circle it's wider than the distance between its ends.
+      reach: Array.from({ length: 21 }, (_, i) => ({
+        x: on(i / 20, start.x, c1.x, c2.x, end.x),
+        y: on(i / 20, start.y, c1.y, c2.y, end.y),
+      })),
     };
   }
 
@@ -257,7 +279,7 @@ export function arrowDrawing(
     };
   }
 
-  const line = lineOf(path, width, height, s.rotation);
+  const line = lineOf(path, width, height, s.rotation, arrowBend(s));
   const classic = s.strokeWidth === undefined;
   const heads: ArrowPart[] = [];
   const reach = [...line.reach];
@@ -339,6 +361,22 @@ export function arrowEnds({ position, width, rotation }: Pick<Box, "position" | 
     start: { x: position.x - x, y: position.y - y },
     end: { x: position.x + x, y: position.y + y },
   };
+}
+
+type Placed = Pick<Box, "position" | "width" | "rotation">;
+
+// The middle of a straight or curved arrow's line on the canvas.
+export function arrowMiddle({ position, width, rotation }: Placed, bend: number): Position {
+  const rad = (rotation * Math.PI) / 180;
+  const out = bend * width;
+  return { x: position.x + Math.sin(rad) * out, y: position.y - Math.cos(rad) * out };
+}
+
+// The bend that brings the arrow's middle as near to a canvas point as it gets.
+export function bendTowards({ position, width, rotation }: Placed, point: Position): number {
+  const rad = (rotation * Math.PI) / 180;
+  const out = (point.x - position.x) * Math.sin(rad) - (point.y - position.y) * Math.cos(rad);
+  return Math.min(MAX_BEND, Math.max(-MAX_BEND, out / width));
 }
 
 // ── Connections ─────────────────────────────────────────────────────────────

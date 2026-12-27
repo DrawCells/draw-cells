@@ -5,7 +5,18 @@ import { Circle, Rect } from "react-konva";
 import { useDispatch, useSelector } from "react-redux";
 import { updateSpriteById } from "../../Frames/actions";
 import { ArrowSprite, isArrowSprite, Position, Sprite } from "../../Frames/reducers/frames";
-import { arrowEnds, arrowFromPoints, ArrowTarget, MIN_ARROW_LENGTH, targetAt } from "../../Sprites/arrow";
+import {
+  arrowBend,
+  arrowEnds,
+  arrowFromPoints,
+  arrowMiddle,
+  ArrowStyle,
+  ArrowTarget,
+  bendTowards,
+  isBendable,
+  MIN_ARROW_LENGTH,
+  targetAt,
+} from "../../Sprites/arrow";
 import State from "../../stateInterface";
 import { color } from "../../ui/tokens";
 import { ALIGN_DISTANCE } from "../alignment";
@@ -13,6 +24,10 @@ import { snapToGrid } from "../grid";
 import { placeArrowNode } from "../hooks/useArrowFollowing";
 
 type Side = "start" | "end";
+
+// Shorter than this on screen, the middle handle would crowd the ends and
+// leave nothing to drag the arrow by.
+const MIN_LENGTH_TO_BEND = 60;
 
 // Turned to the nearest multiple of 45° around `from`.
 function inSteps(from: Position, to: Position): Position {
@@ -26,6 +41,9 @@ function inSteps(from: Position, to: Position): Position {
 // dropped on an object it connects to it, and the arrow then follows the
 // object. Elsewhere it snaps level with the other end, or to the grid; Shift
 // keeps the arrow to 45° steps. Alt/Option neither connects nor snaps.
+//
+// A straight or curved arrow also has a handle on its middle, which bends it
+// to either side. Near flat it snaps straight, unless Alt/Option is held.
 export default function ArrowEnds({
   arrow,
   shapeRefs,
@@ -48,15 +66,18 @@ export default function ArrowEnds({
   const [over, setOver] = useState<Sprite | null>(null);
   const drag = useRef<{ target?: ArrowTarget; fixed: Position; at: Position } | null>(null);
 
+  const middle = useRef<any>(null);
+  // The bend being dragged to.
+  const bending = useRef<number | null>(null);
+
   const nodeOf = () => shapeRefs.current?.[arrow.id]?.current;
-  const endsNow = () => {
+  const placedNow = () => {
     const node = nodeOf();
-    return arrowEnds(
-      node
-        ? { position: { x: node.x(), y: node.y() }, width: node.width(), rotation: node.rotation() }
-        : arrow,
-    );
+    return node
+      ? { position: { x: node.x(), y: node.y() }, width: node.width(), rotation: node.rotation() }
+      : arrow;
   };
+  const endsNow = () => arrowEnds(placedNow());
 
   // The handles follow the arrow's node, which moves without a render while
   // the arrow is dragged.
@@ -66,12 +87,18 @@ export default function ArrowEnds({
       const ends = endsNow();
       handles.start.current?.position(ends.start);
       handles.end.current?.position(ends.end);
+      placeMiddle();
+    };
+    const placeMiddle = () => {
+      const bend = bending.current ?? arrowBend(arrow);
+      middle.current?.position(arrowMiddle(placedNow(), bend));
     };
     place();
     const events = ["x", "y", "width", "rotation"].map((a) => `${a}Change.arrowEnds`).join(" ");
     node?.on(events, () => {
       // While an end is dragged the drag places the handles.
-      if (!drag.current) place();
+      if (drag.current) placeMiddle();
+      else place();
     });
     return () => {
       node?.off(".arrowEnds");
@@ -155,6 +182,29 @@ export default function ArrowEnds({
     );
   };
 
+  // Flat is a straight arrow, so the Path control says so too.
+  const bentStyle = (bend: number): Pick<ArrowStyle, "path" | "bend"> =>
+    bend === 0 ? { path: "straight", bend: undefined } : { path: "curved", bend };
+
+  const moveMiddle = (e: any) => {
+    const node = nodeOf();
+    const handle = middle.current;
+    if (!node || !handle) return;
+    const placed = placedNow();
+    let bend = bendTowards(placed, { x: handle.x(), y: handle.y() });
+    if (!e.evt?.altKey && Math.abs(bend) * placed.width <= ALIGN_DISTANCE / scale) bend = 0;
+    bending.current = bend;
+    node.setAttr("arrowStyle", { ...node.getAttr("arrowStyle"), ...bentStyle(bend) });
+    handle.position(arrowMiddle(placed, bend));
+  };
+
+  const endMiddle = () => {
+    const bend = bending.current;
+    bending.current = null;
+    nodeOf()?.setAttr("endDragged", false);
+    if (bend !== null) dispatch(updateSpriteById({ id: arrow.id, fields: bentStyle(bend) }));
+  };
+
   const connected = (side: Side) => {
     const target = side === "start" ? arrow.startTarget : arrow.endTarget;
     return !!target && sprites.some((s) => s.id.toString() === target.id.toString());
@@ -175,6 +225,22 @@ export default function ArrowEnds({
           strokeWidth={2 / scale}
           cornerRadius={4 / scale}
           listening={false}
+        />
+      )}
+      {isBendable(arrow) && arrow.width * scale >= MIN_LENGTH_TO_BEND && (
+        <Circle
+          ref={middle}
+          radius={4 / scale}
+          fill={color.mint}
+          stroke={color.accent}
+          strokeWidth={1.5 / scale}
+          hitStrokeWidth={8 / scale}
+          draggable
+          onMouseEnter={() => onCursor("grab")}
+          onMouseLeave={() => onCursor("default")}
+          onDragStart={() => nodeOf()?.setAttr("endDragged", true)}
+          onDragMove={moveMiddle}
+          onDragEnd={endMiddle}
         />
       )}
       {(["start", "end"] as const).map((side) => (

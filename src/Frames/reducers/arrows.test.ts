@@ -83,6 +83,15 @@ test("during a transition the arrow stays on objects that take different times",
   near(arrowEnds(find(pose, "arrow")).end, 150, 0);
 });
 
+test("bending a connected arrow keeps it connected, and the bend tweens from straight", () => {
+  const before = load();
+  const after = frames(before, updateSprites([{ id: "arrow", fields: { path: "curved", bend: -0.4 } }]));
+  assert.ok(find(after.currentFrame.sprites, "arrow").endTarget);
+  const pose = find(sampleFrames(before.currentFrame.sprites, after.currentFrame.sprites, 0.5), "arrow");
+  assert.equal(pose.path, "curved");
+  assert.equal(pose.bend, -0.2);
+});
+
 test("an arrow turning past 180° goes the short way", () => {
   const at = (rotation: number) => ({ ...connected, startTarget: undefined, endTarget: undefined, rotation }) as Sprite;
   const [pose] = sampleFrames([at(170)], [at(-170)], 0.5);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ArrowSprite, Sprite } from "../Frames/reducers/frames";
-import { arrowDrawing, arrowEnds, arrowFromPoints, followTargets, targetAt } from "./arrow";
+import { arrowDrawing, arrowEnds, arrowFromPoints, arrowMiddle, bendTowards, followTargets, targetAt } from "./arrow";
 
 const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-2, `${a} ≈ ${b}`);
 const closePoint = (a: { x: number; y: number }, b: { x: number; y: number }) => {
@@ -96,6 +96,22 @@ test("an elbow's corners stay square to the canvas at any angle", () => {
 test("a curve's bounds cover its bow", () => {
   const { bounds } = drawn({ path: "curved" });
   close(bounds.y, 12 - 120 * 0.225);
+});
+
+test("a curve can bow to either side, and past a half circle reaches beyond its ends", () => {
+  close(drawn({ path: "curved", bend: -0.4, endCap: "none" }).bounds.height, 48);
+  assert.ok(drawn({ path: "curved", bend: -0.4, endCap: "none" }).bounds.y >= 12);
+  const { bounds } = drawn({ path: "curved", bend: 0.9, endCap: "none" });
+  assert.ok(bounds.x < -10 && bounds.x + bounds.width > 130);
+});
+
+test("bending towards a point beside the middle brings the middle there, at any angle", () => {
+  for (const rotation of [0, 35, 90, 180, -120]) {
+    const box = { position: { x: 50, y: 80 }, width: 200, rotation };
+    for (const bend of [0.3, -0.5]) close(bendTowards(box, arrowMiddle(box, bend)), bend);
+  }
+  // Up is a positive bend for an arrow that points right, and it has a limit.
+  close(bendTowards({ position: { x: 0, y: 0 }, width: 100, rotation: 0 }, { x: 0, y: -900 }), 1);
 });
 
 test("a point is on an object only inside its box, turned with it", () => {
