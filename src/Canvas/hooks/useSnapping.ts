@@ -21,7 +21,17 @@ const boxOf = (node: any) =>
 // Whether the transformer is upright, so that its handles move the left, right,
 // top and bottom of what it holds. When it's turned they don't, and resizing
 // doesn't align.
-const isUpright = (tr: any) => Math.abs(tr.rotation() % 360) < 0.01;
+const isUpright = (tr: any) => {
+  const turns = tr.rotation() / 360;
+  return Math.abs(turns - Math.round(turns)) * 360 < 0.01;
+};
+
+// The angles rotating snaps to: every multiple of 30° and of 45°.
+export const ROTATION_SNAPS = Array.from({ length: 24 }, (_, i) => i * 15).filter(
+  (angle) => angle % 30 === 0 || angle % 45 === 0,
+);
+// How close, in degrees, the rotation has to come before it snaps.
+const ROTATION_SNAP_DISTANCE = 4;
 
 // Snapping to the other objects and the canvas, and to the grid while it shows
 // (and grid snapping is on). Holding Alt/Option moves freely.
@@ -31,7 +41,8 @@ const isUpright = (tr: any) => Math.abs(tr.rotation() % 360) < 0.01;
 //   top-left corner jumps to the nearest grid line instead.
 // - `snapAnchor`: the transformer's `anchorDragBoundFunc`, so resize handles
 //   snap the same way. Konva hands them over in stage pixels, so they are
-//   mapped into canvas units and back. Rotation is left alone.
+//   mapped into canvas units and back. For the rotate handle it only turns
+//   Konva's own snapping to ROTATION_SNAPS on or off.
 // - `guidesRef`: the alignment lines to draw meanwhile. A ref, as the canvas
 //   already redraws on every move and needs no React render. `onTransform`
 //   updates them after each resize step and `clearGuides` removes them.
@@ -162,8 +173,13 @@ export function useSnapping(
 
   const snapAnchor = (_oldPos: Point, newPos: Point, evt: MouseEvent) => {
     const tr = trRef.current;
-    if (evt?.altKey || !tr) return newPos;
-    if (tr.getActiveAnchor() === "rotater") return newPos;
+    if (!tr) return newPos;
+    if (tr.getActiveAnchor() === "rotater") {
+      // Konva reads this right after, for the same mouse move.
+      tr.rotationSnapTolerance(evt?.altKey ? 0 : ROTATION_SNAP_DISTANCE);
+      return newPos;
+    }
+    if (evt?.altKey) return newPos;
     const toScreen = tr.getLayer().getAbsoluteTransform().copy();
     const local = toScreen.copy().invert().point(newPos);
     const aligned = alignAnchor(tr, local);

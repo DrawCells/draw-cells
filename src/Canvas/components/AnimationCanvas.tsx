@@ -33,7 +33,7 @@ import { useOpenAssistantFromUrl } from "../hooks/useOpenAssistantFromUrl";
 import { usePanning } from "../hooks/usePanning";
 import { usePresentationLoader } from "../hooks/usePresentationLoader";
 import { useSidebarDrop } from "../hooks/useSidebarDrop";
-import { useSnapping } from "../hooks/useSnapping";
+import { ROTATION_SNAPS, useSnapping } from "../hooks/useSnapping";
 import { useSpriteEditing } from "../hooks/useSpriteEditing";
 import AlignmentGuides from "./AlignmentGuides";
 import CanvasControls from "./CanvasControls";
@@ -455,6 +455,7 @@ function AnimationCanvas() {
                           return newBox;
                         }}
                         anchorDragBoundFunc={snapping.snapAnchor}
+                        rotationSnaps={ROTATION_SNAPS}
                         onTransform={snapping.onTransform}
                         onTransformEnd={(e) => {
                           snapping.clearGuides();
