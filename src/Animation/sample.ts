@@ -5,7 +5,19 @@
 //
 // `Sprite` is imported as a type only: the frames module pulls in Konva at
 // runtime.
-import type { Position, Sprite } from "../Frames/reducers/frames";
+import type { ArrowSprite, Position, Sprite } from "../Frames/reducers/frames";
+import {
+  arrowBow,
+  ArrowElbow,
+  arrowElbow,
+  arrowEnds,
+  arrowFromPoints,
+  arrowPath,
+  ArrowTarget,
+  followTargets,
+  isBendable,
+  isConnector,
+} from "../Sprites/arrow";
 
 // How long a sprite that only exists on one side of a transition takes to
 // fade in or out.
@@ -26,6 +38,92 @@ const lerpPosition = (a: Position, b: Position, t: number): Position => ({
 });
 
 const isText = (s: Sprite): boolean => s.kind === "text";
+const isArrow = (s: Sprite): s is ArrowSprite => s.kind === "arrow";
+
+// The rotation to end on so that turning there from `a` goes the short way
+// round. Arrows are placed by their ends, which can take them past ±180°.
+const nearestTurn = (a: number, b: number): number =>
+  Math.abs(b - a) <= 180 ? b : a + ((((b - a) % 360) + 540) % 360) - 180;
+
+// An arrow end's connection part of the way through: it slides along the object
+// both frames connect it to, and is free when they differ.
+function lerpTarget(a: ArrowTarget | undefined, b: ArrowTarget | undefined, t: number) {
+  if (!a || !b || a.id.toString() !== b.id.toString()) return undefined;
+  return { id: a.id, x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) };
+}
+
+// Turning further than this, an arrow spins instead of moving its ends straight
+// to their places, which would shrink it to nothing on the way.
+const SPIN_DEGREES = 90;
+
+// Where an arrow that runs between two points is, when its middle is at
+// `middle`. Each end goes straight to its place, so one that's in the same
+// place in both frames stays there.
+function connectorPlace(from: ArrowSprite, to: ArrowSprite, middle: Position, t: number) {
+  const a = arrowEnds(from);
+  const b = arrowEnds(to);
+  const height = lerp(from.height, to.height, t);
+  const turn = nearestTurn(from.rotation, to.rotation) - from.rotation;
+
+  if (Math.abs(turn) > SPIN_DEGREES && arrowPath(from) !== "elbow") {
+    const rotation = from.rotation + turn * t;
+    const width = lerp(from.width, to.width, t);
+    const still = (p: Position, q: Position) => Math.hypot(p.x - q.x, p.y - q.y) < 0.01;
+    // Around the end that stays, or else around its middle.
+    const reach = still(a.start, b.start) ? width / 2 : still(a.end, b.end) ? -width / 2 : 0;
+    const pivot = reach > 0 ? a.start : reach < 0 ? a.end : middle;
+    const rad = (rotation * Math.PI) / 180;
+    return {
+      position: { x: pivot.x + Math.cos(rad) * reach, y: pivot.y + Math.sin(rad) * reach },
+      width,
+      height,
+      rotation,
+    };
+  }
+
+  // The middle is somewhere else on a circular or chaotic path; the ends go
+  // with it.
+  const straight = lerpPosition(from.position, to.position, t);
+  const end = (p: Position, q: Position) => {
+    const at = lerpPosition(p, q, t);
+    return { x: at.x + middle.x - straight.x, y: at.y + middle.y - straight.y };
+  };
+  return arrowFromPoints(end(a.start, b.start), end(a.end, b.end), height);
+}
+
+// An elbow part of the way through, on an arrow placed at `place`. When it
+// leaves the other way in the next frame, it goes there by way of an L, which
+// is the same line in both.
+function lerpElbow(
+  a: ArrowElbow,
+  b: ArrowElbow,
+  place: ReturnType<typeof connectorPlace>,
+  t: number,
+): ArrowElbow {
+  if (a.axis === b.axis) return { axis: a.axis, at: lerp(a.at, b.at, t) };
+  if (t >= 0.5) return { axis: b.axis, at: lerp(0, b.at, 2 * t - 1) };
+  const { start, end } = arrowEnds(place);
+  return { axis: a.axis, at: lerp(a.at, end[a.axis] - start[a.axis], 2 * t) };
+}
+
+// The arrow's own part of a pose: its place, width, shape and connections.
+function arrowPose(from: ArrowSprite, to: ArrowSprite, middle: Position, t: number): Partial<ArrowSprite> {
+  const a = arrowBow(from);
+  const b = arrowBow(to);
+  const place = isConnector(from) && isConnector(to) ? connectorPlace(from, to, middle, t) : null;
+  const elbows = arrowPath(from) === "elbow" && arrowPath(to) === "elbow";
+  const bends = isBendable(from) && isBendable(to) && (a.bend !== b.bend || a.lean !== b.lean);
+  return {
+    ...place,
+    startTarget: lerpTarget(from.startTarget, to.startTarget, t),
+    endTarget: lerpTarget(from.endTarget, to.endTarget, t),
+    ...(from.strokeWidth !== undefined && to.strokeWidth !== undefined
+      ? { strokeWidth: lerp(from.strokeWidth, to.strokeWidth, t) }
+      : {}),
+    ...(bends ? { path: "curved" as const, bend: lerp(a.bend, b.bend, t), lean: lerp(a.lean, b.lean, t) } : {}),
+    ...(elbows && place ? { elbow: lerpElbow(arrowElbow(from), arrowElbow(to), place, t) } : {}),
+  };
+}
 
 // CIRCULAR: the arc from `from` to `to` that sweeps `from.angle` degrees
 // (default 90). For a sideways move, `circleDirection` 1 bows the arc
@@ -239,6 +337,7 @@ export function sampleSprite(
       ...(isText(from) && isText(to)
         ? { fontSize: lerp((from as any).fontSize, (to as any).fontSize, t) }
         : {}),
+      ...(isArrow(from) && isArrow(to) ? arrowPose(from, to, position, t) : {}),
     } as Sprite,
   ];
 }
@@ -269,6 +368,7 @@ export function transitionSeconds(earlier: Sprite[], later: Sprite[]): number {
  * Every sprite to draw `seconds` into the transition from the `earlier` frame
  * to the `later` one. Each sprite runs on its own duration and then holds.
  * Draw order follows the later frame, with sprites leaving it drawn on top.
+ * Connected arrows stay on their objects, whichever way those travel.
  */
 export function sampleFrames(
   earlier: Sprite[],
@@ -278,10 +378,10 @@ export function sampleFrames(
   const at = (from: Sprite | undefined, to: Sprite | undefined) =>
     sampleSprite(from, to, seconds / spriteSeconds(from, to));
 
-  return [
+  return followTargets([
     ...later.flatMap((to) => at(earlier.find((s) => sameId(s, to)), to)),
     ...earlier
       .filter((from) => !later.some((s) => sameId(s, from)))
       .flatMap((from) => at(from, undefined)),
-  ];
+  ]);
 }

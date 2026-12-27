@@ -4,11 +4,12 @@ import { Box, ButtonBase, Menu, MenuItem, Popover, Tooltip } from "@mui/material
 import React, { ReactNode, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { backgroundLabel } from "../../Frames/background";
-import { getFrameLabel, isArrowSprite, isImageSprite, isTextSprite, TextSprite } from "../../Frames/reducers/frames";
+import { ArrowSprite, getFrameLabel, isArrowSprite, isImageSprite, isTextSprite, TextSprite } from "../../Frames/reducers/frames";
 import { useCurrentFrameBackground } from "../../Frames/useCurrentFrameBackground";
 import { setSelectionTab } from "../../Sidebars/actions";
+import { arrowControls, ArrowGlyph } from "../../Sidebars/components/properties/arrowControls";
 import { BackgroundChoices, BackgroundSettings, BackgroundSwatch, useBackgroundTab } from "../../Sidebars/components/properties/BackgroundPicker";
-import { CustomColourSwatch, OptionTile, swatchSx } from "../../Sidebars/components/properties/controls";
+import { OptionTile, PaletteSwatches } from "../../Sidebars/components/properties/controls";
 import { useSelectionTitle } from "../../Sidebars/components/properties/selectionTitle";
 import { Selection, useSelection } from "../../Sidebars/components/properties/useSelection";
 import { useVariantChoice, VariantChoice, VariantPreview } from "../../Sidebars/components/properties/VariantSection";
@@ -130,14 +131,6 @@ function BackgroundMenu() {
 
 // ── Something selected ──────────────────────────────────────────────────────
 
-const PALETTE: [string, string][] = [
-  ["Ink", "#17221D"],
-  ["Grey", "#5B6762"],
-  ["Green", "#2E7D5B"],
-  ["Blue", "#2F6FB3"],
-  ["Red", "#B42318"],
-];
-
 const OPACITIES = [100, 90, 75, 50, 25];
 const ROTATIONS = [0, 15, 45, 90, 180, -90];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64];
@@ -162,7 +155,7 @@ function SelectionBar({ selection }: { selection: Selection }) {
       <BarDivider />
       {allText && isTextSprite(first) && <TextControls sprite={first} update={update} />}
       {allArrows && isArrowSprite(first) && (
-        <ColourDropdown value={first.stroke || "#000000"} onPick={(stroke) => update({ stroke })} />
+        <ArrowBarControls sprite={first} arrows={sprites as ArrowSprite[]} update={update} />
       )}
       {!allText && !allArrows && (
         <>
@@ -231,6 +224,44 @@ function TextControls({ sprite, update }: { sprite: TextSprite; update: Selectio
         <Box component="i" sx={{ font: "italic 600 14px Georgia, serif" }}>I</Box>
       </BarButton>
       <ColourDropdown value={sprite.fill || "#000000"} onPick={(fill) => update({ fill })} />
+    </>
+  );
+}
+
+// The arrow's ends, line style, width, path and colour.
+function ArrowBarControls({ sprite, arrows, update }: { sprite: ArrowSprite; arrows: ArrowSprite[]; update: Selection["update"] }) {
+  const { ends, dash, width, path } = arrowControls(sprite, arrows);
+  return (
+    <>
+      {ends.map(({ field, title, value, options }) => (
+        <Dropdown
+          key={field}
+          title={title}
+          prefix={title}
+          glyphOnly
+          value={options.find((o) => o.value === value)?.label ?? ""}
+          options={options.map((o) => ({ label: o.label, glyph: <ArrowGlyph glyph={o} />, selected: o.value === value, pick: () => update({ [field]: o.value }) }))}
+        />
+      ))}
+      <Dropdown
+        title="Line style"
+        glyphOnly
+        value={dash.options.find((o) => o.value === dash.value)?.label ?? ""}
+        options={dash.options.map((o) => ({ label: o.label, glyph: <ArrowGlyph glyph={o} />, selected: o.value === dash.value, pick: () => update({ dash: o.value }) }))}
+      />
+      <Dropdown
+        title="Width"
+        value={`${width.value} px`}
+        glyph={<ArrowGlyph glyph={{ d: "M3 12h18", strokeWidth: Math.min(width.value, 8) }} />}
+        options={width.options.map((n) => ({ label: `${n} px`, glyph: <ArrowGlyph glyph={{ d: "M3 12h18", strokeWidth: n }} />, selected: n === width.value, pick: () => update({ strokeWidth: n }) }))}
+      />
+      <Dropdown
+        title="Path"
+        glyphOnly
+        value={path.options.find((o) => o.value === path.value)?.label ?? ""}
+        options={path.options.map((o) => ({ label: o.label, glyph: <ArrowGlyph glyph={o} />, selected: o.value === path.value, pick: () => update({ path: o.value }) }))}
+      />
+      <ColourDropdown value={sprite.stroke || "#000000"} onPick={(stroke) => update({ stroke })} />
     </>
   );
 }
@@ -341,6 +372,8 @@ interface DropdownOption {
   label: string;
   // Shows the option in its own font (the Font menu).
   font?: string;
+  // A small drawing of the option, before its label.
+  glyph?: ReactNode;
   selected: boolean;
   pick: () => void;
 }
@@ -352,12 +385,18 @@ function Dropdown({
   prefix,
   value,
   valueFont,
+  glyph,
+  glyphOnly = false,
   options,
 }: {
   title: string;
   prefix?: string;
   value: string;
   valueFont?: string;
+  // Drawn on the button before the value; the selected option's by default.
+  glyph?: ReactNode;
+  // Leaves the value's text off the button.
+  glyphOnly?: boolean;
   options: DropdownOption[];
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -366,7 +405,8 @@ function Dropdown({
       <Tooltip title={title}>
         <DropdownButton label={`${title}: ${value}`} open={!!anchor} onClick={(e) => setAnchor(e.currentTarget)}>
           {prefix && <Box component="span" sx={{ font: `500 11px ${cssVar("font-sans")}`, color: cssVar("muted") }}>{prefix}</Box>}
-          <Box component="span" sx={{ font: `600 12px ${valueFont ?? cssVar("font-sans")}`, color: "inherit" }}>{value}</Box>
+          {glyph ?? options.find((o) => o.selected)?.glyph}
+          {!glyphOnly && <Box component="span" sx={{ font: `600 12px ${valueFont ?? cssVar("font-sans")}`, color: "inherit" }}>{value}</Box>}
         </DropdownButton>
       </Tooltip>
       <Menu
@@ -396,6 +436,7 @@ function Dropdown({
               "&.Mui-selected": { bgcolor: cssVar("tint-soft") },
             }}
           >
+            {o.glyph}
             <Box component="span" sx={{ flex: 1 }}>{o.label}</Box>
             <Box component="span" sx={{ width: 14, display: "inline-flex", color: cssVar("accent") }}>
               {o.selected && <Icon name="check" size={14} strokeWidth={2.6} />}
@@ -411,8 +452,6 @@ function Dropdown({
 // a custom colour at the end.
 function ColourDropdown({ value, onPick }: { value: string; onPick: (hex: string) => void }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const current = value.toUpperCase();
-  const custom = PALETTE.some(([, hex]) => hex === current) ? null : current;
   return (
     <>
       <Tooltip title="Colour">
@@ -429,26 +468,9 @@ function ColourDropdown({ value, onPick }: { value: string; onPick: (hex: string
         slotProps={{ paper: { sx: { ...menuPaperSx, minWidth: 0 } } }}
       >
         <MenuHeading>Colour</MenuHeading>
-        <Box role="group" aria-label="Colour" sx={{ display: "flex", alignItems: "center", gap: 1, p: "2px 6px 6px" }}>
-          {PALETTE.map(([name, hex]) => {
-            const selected = hex === current;
-            return (
-              <Tooltip key={hex} title={name}>
-                <ButtonBase
-                  aria-pressed={selected}
-                  aria-label={name}
-                  onClick={() => {
-                    onPick(hex);
-                    setAnchor(null);
-                  }}
-                  sx={swatchSx(hex, selected)}
-                />
-              </Tooltip>
-            );
-          })}
-          <CustomColourSwatch
-            custom={custom}
-            start={current}
+        <Box sx={{ p: "2px 6px 6px" }}>
+          <PaletteSwatches
+            value={value}
             onPick={(hex) => {
               onPick(hex);
               setAnchor(null);

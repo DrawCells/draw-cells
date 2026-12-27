@@ -1,11 +1,12 @@
 import React, { useEffect } from "react";
-import { Arrow, Image, Text } from "react-konva";
+import { Image, Shape, Text } from "react-konva";
 import {
   isArrowSprite,
   isTextSprite,
   Sprite,
 } from "../Frames/reducers/frames";
-import { arrowGeometry, loadSpriteImage } from "../helpers";
+import { loadSpriteImage } from "../helpers";
+import { arrowShapeConfig } from "./arrowShape";
 import { canvasFontFamily } from "./fonts";
 
 // Draws one sprite during presentation playback. Motion is worked out
@@ -43,18 +44,7 @@ export default function AnimationSprite({ sprite }: { sprite: Sprite }) {
   };
 
   if (isArrowSprite(sprite)) {
-    const geom = arrowGeometry(width, height);
-    return (
-      <Arrow
-        points={geom.points}
-        stroke={sprite.stroke || "#000000"}
-        fill={sprite.stroke || "#000000"}
-        strokeWidth={geom.strokeWidth}
-        pointerWidth={geom.pointerWidth}
-        pointerLength={geom.pointerLength}
-        {...shapeProps}
-      />
-    );
+    return <Shape {...arrowShapeConfig(sprite)} {...shapeProps} />;
   }
 
   if (isTextSprite(sprite)) {

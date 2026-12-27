@@ -98,12 +98,15 @@ export function Segmented<T extends string>({
   onChange,
   ariaLabel,
   role = "radiogroup",
+  iconOnly = false,
 }: {
   value: T;
   options: SegmentOption<T>[];
   onChange: (value: T) => void;
   ariaLabel: string;
   role?: "tablist" | "radiogroup";
+  // Shows each option's icon by itself, with its label as a tooltip.
+  iconOnly?: boolean;
 }) {
   const itemRole = role === "tablist" ? "tab" : "radio";
   return (
@@ -120,6 +123,8 @@ export function Segmented<T extends string>({
             role={itemRole}
             aria-selected={role === "tablist" ? selected : undefined}
             aria-checked={role === "radiogroup" ? selected : undefined}
+            aria-label={iconOnly ? o.label : undefined}
+            title={iconOnly ? o.label : undefined}
             disabled={o.disabled}
             onClick={() => onChange(o.value)}
             sx={{
@@ -129,7 +134,7 @@ export function Segmented<T extends string>({
               px: 0.5,
               borderRadius: "6px",
               font: `${selected ? 600 : 500} 12px ${cssVar("font-sans")}`,
-              color: selected ? cssVar("ink") : cssVar("muted"),
+              color: selected ? cssVar(iconOnly ? "brand-ink" : "ink") : cssVar("muted"),
               bgcolor: selected ? cssVar("surface") : "transparent",
               boxShadow: selected ? SELECTED_SHADOW : "none",
               "&:hover": selected ? undefined : { color: cssVar("ink") },
@@ -138,7 +143,7 @@ export function Segmented<T extends string>({
             }}
           >
             {o.icon}
-            {o.label}
+            {!iconOnly && o.label}
           </ButtonBase>
         );
       })}
@@ -507,6 +512,88 @@ export function SliderRow({
       <Box component="span" sx={{ width: 44, flexShrink: 0, textAlign: "right", font: `500 12px ${cssVar("font-sans")}`, color: cssVar("ink-3") }}>
         {format(draft)}
       </Box>
+    </Box>
+  );
+}
+
+// A number changed a step at a time, with − and + around it.
+export function Stepper({
+  label,
+  value,
+  min,
+  max,
+  format,
+  onChange,
+}: {
+  // What it changes, in lower case: "width".
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  format: (value: number) => string;
+  onChange: (value: number) => void;
+}) {
+  const step = (by: number, name: string, sign: string) => (
+    <ButtonBase
+      aria-label={`${name} ${label}`}
+      title={name}
+      disabled={by < 0 ? value <= min : value >= max}
+      onClick={() => onChange(Math.min(max, Math.max(min, value + by)))}
+      sx={{
+        width: 24,
+        height: 26,
+        borderRadius: "6px",
+        font: `600 15px ${cssVar("font-sans")}`,
+        color: cssVar("muted"),
+        "&:hover": { bgcolor: cssVar("hover"), color: cssVar("ink") },
+        "&.Mui-disabled": { opacity: 0.4 },
+        "&.Mui-focusVisible": { outline: `2px solid ${cssVar("accent")}`, outlineOffset: 1 },
+      }}
+    >
+      {sign}
+    </ButtonBase>
+  );
+  return (
+    <Box
+      role="group"
+      aria-label={label}
+      sx={{ display: "inline-flex", alignItems: "center", p: "2px", border: `1px solid ${cssVar("line")}`, borderRadius: cssVar("radius-md") }}
+    >
+      {step(-1, "Decrease", "−")}
+      <Box component="span" aria-live="polite" sx={{ minWidth: 44, textAlign: "center", font: `600 12px ${cssVar("font-sans")}`, color: cssVar("ink") }}>
+        {format(value)}
+      </Box>
+      {step(1, "Increase", "+")}
+    </Box>
+  );
+}
+
+// The colours offered for text and arrows.
+const PALETTE: [string, string][] = [
+  ["Ink", "#17221D"],
+  ["Grey", "#5B6762"],
+  ["Green", "#2E7D5B"],
+  ["Blue", "#2F6FB3"],
+  ["Red", "#B42318"],
+];
+
+// A row of the palette's colours, with a custom colour at the end.
+export function PaletteSwatches({ value, onPick }: { value: string; onPick: (hex: string) => void }) {
+  const current = value.toUpperCase();
+  const custom = PALETTE.some(([, hex]) => hex === current) ? null : current;
+  return (
+    <Box role="group" aria-label="Colour" sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+      {PALETTE.map(([name, hex]) => (
+        <Tooltip key={hex} title={name}>
+          <ButtonBase
+            aria-pressed={hex === current}
+            aria-label={name}
+            onClick={() => onPick(hex)}
+            sx={swatchSx(hex, hex === current)}
+          />
+        </Tooltip>
+      ))}
+      <CustomColourSwatch custom={custom} start={current} onPick={onPick} />
     </Box>
   );
 }

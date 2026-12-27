@@ -18,6 +18,10 @@ type Point = { x: number; y: number };
 const boxOf = (node: any) =>
   node.getClientRect({ relativeTo: node.getLayer(), skipShadow: true, skipStroke: true });
 
+// Arrows take no part in alignment: they run between objects, so their edges
+// and centres are rarely what anything should line up with.
+const withoutArrows = (nodes: any[]) => nodes.filter((n) => n.attrs.spriteKind !== "arrow");
+
 // Whether a rotation is at an angle, give or take full turns and rounding.
 const isAtAngle = (rotation: number, angle: number) => {
   const turns = (rotation - angle) / 360;
@@ -37,7 +41,8 @@ export const ROTATION_SNAPS = Array.from({ length: 24 }, (_, i) => i * 15).filte
 const ROTATION_SNAP_DISTANCE = 4;
 
 // Snapping to the other objects and the canvas, and to the grid while it shows
-// (and grid snapping is on). Holding Alt/Option moves freely.
+// (and grid snapping is on). Holding Alt/Option moves freely. Arrows only snap
+// to the grid, and nothing lines up with them.
 //
 // - `onDragMove`: the dragged selection lines up with the edges and centres of
 //   the other objects and the canvas. On an axis where none is close, its
@@ -66,12 +71,12 @@ export function useSnapping(
   const rotatingRef = useRef<{ snapped: boolean } | null>(null);
   const handledEvent = useRef<any>(null);
 
-  // What the given nodes can line up with: every other object, and the canvas.
+  // What the given nodes can line up with: every other object but arrows, and
+  // the canvas.
   const boxesToAlignWith = (moving: any[]): Box[] => [
     { x: 0, y: 0, width: canvasWidth, height: canvasHeight },
-    ...Object.values(shapeRefs.current ?? {})
-      .map((ref) => ref.current)
-      .filter((n) => n && !moving.includes(n) && n.isVisible() && n.opacity() > 0)
+    ...withoutArrows(Object.values(shapeRefs.current ?? {}).map((ref) => ref.current).filter(Boolean))
+      .filter((n) => !moving.includes(n) && n.isVisible() && n.opacity() > 0)
       .map(boxOf),
   ];
 
@@ -89,8 +94,10 @@ export function useSnapping(
     guidesRef.current = [];
     if (e.evt?.altKey) return;
 
-    const others = boxesToAlignWith(dragged);
-    const box = unionBox(dragged.map(boxOf));
+    // Arrows dragged along with objects go where those line up.
+    const objects = withoutArrows(dragged);
+    const others = objects.length > 0 ? boxesToAlignWith(dragged) : [];
+    const box = unionBox((objects.length > 0 ? objects : dragged).map(boxOf));
     const distance = ALIGN_DISTANCE / (e.target.getStage()?.scaleX() || 1);
     const grid = gridActive ? snapBoxOffset(box, gridSize) : { dx: 0, dy: 0 };
     const dx = alignOffset(box, others, "x", distance) ?? grid.dx;
@@ -114,7 +121,8 @@ export function useSnapping(
   const alignAnchor = (tr: any, point: Point): { x: number | null; y: number | null } => {
     const none = { x: null, y: null };
     const nodes: any[] = tr.nodes();
-    if (nodes.length === 0 || !isUpright(tr)) return none;
+    const objects = withoutArrows(nodes);
+    if (objects.length === 0 || !isUpright(tr)) return none;
 
     const anchor: string = tr.getActiveAnchor();
     const toCanvas = tr.getLayer().getAbsoluteTransform().copy().invert();
@@ -144,9 +152,9 @@ export function useSnapping(
         }
       : point;
 
-    // The objects' bounds can sit inside the transformer's, which counts the
-    // stroke of an arrow.
-    const box = unionBox(nodes.map(boxOf));
+    // The objects' bounds can sit inside the transformer's, which counts any
+    // arrows selected with them.
+    const box = unionBox(objects.map(boxOf));
     const others = boxesToAlignWith(nodes);
     const distance = ALIGN_DISTANCE / (tr.getStage()?.scaleX() || 1);
     const offset = (axis: "x" | "y", dir: number) => {
@@ -209,8 +217,9 @@ export function useSnapping(
     }
     if (e.evt?.altKey || !isUpright(tr)) return;
     const nodes: any[] = tr.nodes();
-    if (nodes.length === 0) return;
-    guidesRef.current = alignmentGuides(unionBox(nodes.map(boxOf)), boxesToAlignWith(nodes));
+    const objects = withoutArrows(nodes);
+    if (objects.length === 0) return;
+    guidesRef.current = alignmentGuides(unionBox(objects.map(boxOf)), boxesToAlignWith(nodes));
   };
 
   return { guidesRef, rotatingRef, onDragMove, snapAnchor, onTransform, clearGuides };

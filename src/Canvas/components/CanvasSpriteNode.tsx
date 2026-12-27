@@ -80,7 +80,7 @@ export default function CanvasSpriteNode({
           }
         />
       ) : s.kind === "arrow" ? (
-        <CanvasArrow {...shared} stroke={s.stroke} onDblClick={openProperties} />
+        <CanvasArrow {...shared} sprite={s} onDblClick={openProperties} />
       ) : (
         <CanvasSprite {...shared} backgroundUrl={s.backgroundUrl} onDblClick={openProperties} />
       )}

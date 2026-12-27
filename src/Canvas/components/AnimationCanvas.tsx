@@ -10,8 +10,9 @@ import { useParams } from "next/navigation";
 import { usePanelLayout } from "../../Sidebars/usePanelLayout";
 import { unselectAllSprites } from "../../Frames/actions";
 import { backdropColor } from "../../Frames/background";
-import { Sprite } from "../../Frames/reducers/frames";
+import { isArrowSprite, Sprite } from "../../Frames/reducers/frames";
 import { useCurrentFrameBackground } from "../../Frames/useCurrentFrameBackground";
+import { arrowDrawing, isConnector } from "../../Sprites/arrow";
 import Header from "../../Header/components/CanvasHeader";
 import PresentationModal from "../../Presentation/components/PresentationModal";
 import FramesStrip from "../../Sidebars/components/frames/FramesStrip";
@@ -21,6 +22,7 @@ import PropertiesSidebar, {
 import LeftSidebar from "../../Sidebars/components/LeftSidebar";
 import State from "../../stateInterface";
 import { gridLines } from "../grid";
+import { useArrowFollowing } from "../hooks/useArrowFollowing";
 import { useAutosave } from "../hooks/useAutosave";
 import { useCanvasShortcuts } from "../hooks/useCanvasShortcuts";
 import { CANVAS_X, CANVAS_Y, useCanvasViewport } from "../hooks/useCanvasViewport";
@@ -36,6 +38,7 @@ import { useSidebarDrop } from "../hooks/useSidebarDrop";
 import { ROTATION_SNAPS, useSnapping } from "../hooks/useSnapping";
 import { useSpriteEditing } from "../hooks/useSpriteEditing";
 import AlignmentGuides from "./AlignmentGuides";
+import ArrowEnds from "./ArrowEnds";
 import CanvasControls from "./CanvasControls";
 import CanvasSpriteNode from "./CanvasSpriteNode";
 import { color, cssVar } from "../../ui/tokens";
@@ -175,11 +178,17 @@ function AnimationCanvas() {
   const viewport = useCanvasViewport({ scrollContainerRef, stageRef, isLoading });
   const editing = useSpriteEditing({ stageReady: viewport.stageReady });
   const snapping = useSnapping(editing.trRef, editing.shapeRefs);
+  const followArrows = useArrowFollowing(editing.shapeRefs);
   const dragSelect = useDragSelect({ stageRef, viewportRef });
   const contextMenu = useContextMenu(stageRef);
   const drop = useSidebarDrop(stageRef);
   const tools = usePanning(scrollContainerRef);
   useCanvasShortcuts();
+
+  // One arrow that runs between two points is edited by its ends instead of a
+  // box around it.
+  const only = selectedSprites.length === 1 ? selectedSprites[0] : null;
+  const connector = only && isArrowSprite(only) && isConnector(only) ? only : null;
 
   // The pointer shape over a sprite.
   const [cursor, setCursor] = useState("default");
@@ -363,7 +372,9 @@ function AnimationCanvas() {
                     )}
                     {sprites?.map((s: Sprite) => {
                       const id = s.id.toString();
-                      editing.shapeRefs.current[s.id] = React.createRef();
+                      // Kept between renders: React can render without
+                      // applying the result, and a new ref would stay empty.
+                      editing.shapeRefs.current[s.id] ??= React.createRef();
                       return (
                         <CanvasSpriteNode
                           key={s.id}
@@ -376,7 +387,10 @@ function AnimationCanvas() {
                           )}
                           nodeRef={editing.shapeRefs.current[s.id]}
                           onSelect={editing.selectSprite}
-                          onDragMove={snapping.onDragMove}
+                          onDragMove={(e) => {
+                            snapping.onDragMove(e);
+                            followArrows();
+                          }}
                           onDragEnd={(e, originalPos) => {
                             snapping.clearGuides();
                             editing.onDragEnd(e, originalPos);
@@ -386,22 +400,28 @@ function AnimationCanvas() {
                       );
                     })}
                     {selectedSprites.length > 1 &&
-                      selectedSprites.map((s: Sprite) => (
-                        <Rect
-                          key={`sprite-highlight-${s.id}`}
-                          x={s.position.x}
-                          y={s.position.y}
-                          width={s.width}
-                          height={s.height}
-                          offsetX={s.width / 2}
-                          offsetY={s.height / 2}
-                          rotation={s.rotation}
-                          stroke={color.accent}
-                          strokeWidth={1.5 / scale}
-                          fill="rgba(46, 125, 91, 0.06)"
-                          listening={false}
-                        />
-                      ))}
+                      selectedSprites.map((s: Sprite) => {
+                        // An arrow can reach outside its own box.
+                        const box = isArrowSprite(s)
+                          ? arrowDrawing(s).bounds
+                          : { x: 0, y: 0, width: s.width, height: s.height };
+                        return (
+                          <Rect
+                            key={`sprite-highlight-${s.id}`}
+                            x={s.position.x}
+                            y={s.position.y}
+                            width={box.width}
+                            height={box.height}
+                            offsetX={s.width / 2 - box.x}
+                            offsetY={s.height / 2 - box.y}
+                            rotation={s.rotation}
+                            stroke={color.accent}
+                            strokeWidth={1.5 / scale}
+                            fill="rgba(46, 125, 91, 0.06)"
+                            listening={false}
+                          />
+                        );
+                      })}
                     {[...new Set(selectedSprites.map((s) => s.groupId).filter(Boolean))].map((gid) => {
                       const members = sprites?.filter((s: Sprite) => s.groupId === gid) || [];
                       if (members.length === 0) return null;
@@ -440,6 +460,10 @@ function AnimationCanvas() {
                     {selectedSprites.length > 0 && (
                       <Transformer
                         ref={editing.trRef}
+                        // Still attached to a connector, for dragging it.
+                        resizeEnabled={!connector}
+                        rotateEnabled={!connector}
+                        borderEnabled={!connector}
                         // Small white square handles on a green outline.
                         borderStroke={color.accent}
                         borderStrokeWidth={1.5}
@@ -457,7 +481,11 @@ function AnimationCanvas() {
                         }}
                         anchorDragBoundFunc={snapping.snapAnchor}
                         rotationSnaps={ROTATION_SNAPS}
-                        onTransform={snapping.onTransform}
+                        onTransform={(e) => {
+                          editing.onTransform();
+                          snapping.onTransform(e);
+                          followArrows();
+                        }}
                         onTransformEnd={(e) => {
                           snapping.clearGuides();
                           editing.onTransformEnd(e);
@@ -466,6 +494,15 @@ function AnimationCanvas() {
                         // leaves the space above to the object toolbar.
                         rotateAnchorAngle={180}
                         rotateAnchorOffset={ROTATE_ANCHOR_OFFSET}
+                      />
+                    )}
+                    {connector && (
+                      <ArrowEnds
+                        key={connector.id}
+                        arrow={connector}
+                        shapeRefs={editing.shapeRefs}
+                        scale={scale}
+                        onCursor={setCursor}
                       />
                     )}
                     <AlignmentGuides guidesRef={snapping.guidesRef} scale={scale} />

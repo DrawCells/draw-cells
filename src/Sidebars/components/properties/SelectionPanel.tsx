@@ -5,6 +5,7 @@ import { ReactNode, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { bringSpritesToFront, sendSpritesToBack } from "../../../Frames/actions";
 import {
+  ArrowSprite,
   getFrameLabel,
   isArrowSprite,
   isImageSprite,
@@ -13,6 +14,7 @@ import {
   TextSprite,
 } from "../../../Frames/reducers/frames";
 import { resolveSpriteUrl } from "../../../helpers";
+import { isConnector } from "../../../Sprites/arrow";
 import { isStorageKey } from "../../../Sprites/catalogue";
 import { TEXT_FONTS } from "../../../Sprites/fonts";
 import { useSignedUrls } from "../../../Sprites/useCatalogueMatch";
@@ -20,7 +22,8 @@ import { SelectionTab, setSelectionTab } from "../../actions";
 import State from "../../../stateInterface";
 import Icon from "../../../ui/Icon";
 import { cssVar } from "../../../ui/tokens";
-import { ColorField, Field, OptionTile, Row, Section, Segmented, SelectField, SliderRow, ToolButton } from "./controls";
+import { arrowControls, ArrowGlyph } from "./arrowControls";
+import { ColorField, Field, OptionTile, PaletteSwatches, Row, Section, Segmented, SelectField, SliderRow, Stepper, ToolButton } from "./controls";
 import { kindLabel, useSelectionTitle } from "./selectionTitle";
 import VariantSection from "./VariantSection";
 import { Selection } from "./useSelection";
@@ -123,11 +126,7 @@ function DesignTab({ selection }: { selection: Selection }) {
       {allImages && <VariantSection selection={selection} />}
       {first && isTextSprite(first) && <TextSection selection={selection} sprite={first} />}
       {first && isArrowSprite(first) && (
-        <Section title="Arrow">
-          <Row label="Colour" labelWidth={64}>
-            <ColorField ariaLabel="Arrow colour" value={first.stroke || "#000000"} onChange={(stroke) => selection.update({ stroke })} />
-          </Row>
-        </Section>
+        <ArrowSections selection={selection} sprite={first} />
       )}
       <LayoutSection selection={selection} />
       {sprites.length === 1 && first && (
@@ -153,6 +152,59 @@ function DesignTab({ selection }: { selection: Selection }) {
   );
 }
 
+
+function ArrowSections({ selection, sprite }: { selection: Selection; sprite: ArrowSprite }) {
+  const { sprites, patchEach } = selection;
+  const { ends, dash, width, path } = arrowControls(sprite, sprites.filter(isArrowSprite));
+  // A mixed selection can hold objects these don't apply to.
+  const update = (fields: Partial<ArrowSprite>) => patchEach((s) => (isArrowSprite(s) ? fields : null));
+
+  return (
+    <>
+      {ends.length > 0 && (
+        <Section title="Ends">
+          {ends.map(({ field, title, value, options }) => (
+            <Row key={field} label={title} labelWidth={56}>
+              <Segmented
+                iconOnly
+                ariaLabel={`${title} of arrow`}
+                value={value}
+                onChange={(cap) => update({ [field]: cap })}
+                options={options.map((o) => ({ value: o.value, label: o.label, icon: <ArrowGlyph glyph={o} /> }))}
+              />
+            </Row>
+          ))}
+        </Section>
+      )}
+      <Section title="Line">
+        <Row label="Style" labelWidth={56}>
+          <Segmented
+            iconOnly
+            ariaLabel="Line style"
+            value={dash.value}
+            onChange={(next) => update({ dash: next })}
+            options={dash.options.map((o) => ({ value: o.value, label: o.label, icon: <ArrowGlyph glyph={o} /> }))}
+          />
+        </Row>
+        <Row label="Width" labelWidth={56}>
+          <Stepper label="width" value={width.value} min={1} max={width.max} format={(v) => `${v} px`} onChange={(strokeWidth) => update({ strokeWidth })} />
+        </Row>
+        <Row label="Path" labelWidth={56}>
+          <Segmented
+            iconOnly
+            ariaLabel="Path"
+            value={path.value}
+            onChange={(next) => update({ path: next })}
+            options={path.options.map((o) => ({ value: o.value, label: o.label, icon: <ArrowGlyph glyph={o} /> }))}
+          />
+        </Row>
+        <Row label="Colour" labelWidth={56}>
+          <PaletteSwatches value={sprite.stroke || "#000000"} onPick={(stroke) => update({ stroke })} />
+        </Row>
+      </Section>
+    </>
+  );
+}
 
 function TextSection({ selection, sprite }: { selection: Selection; sprite: TextSprite }) {
   const { update } = selection;
@@ -226,12 +278,14 @@ function LayoutSection({ selection }: { selection: Selection }) {
   const [lockRatio, setLockRatio] = useState(true);
   if (!first) return null;
   const ids = sprites.map((s) => s.id);
+  // A connector has a length and no height; its thickness is the line's width.
+  const connectors = sprites.every((s) => isArrowSprite(s) && isConnector(s));
 
   // With the ratio locked each sprite keeps its own proportions.
   const setWidth = (w: number) =>
     patchEach((s) => ({
       width: w,
-      ...(lockRatio && s.width > 0 ? { height: Math.max(1, Math.round((w * s.height) / s.width)) } : {}),
+      ...(lockRatio && !connectors && s.width > 0 ? { height: Math.max(1, Math.round((w * s.height) / s.width)) } : {}),
     }));
   const setHeight = (h: number) =>
     patchEach((s) => ({
@@ -242,7 +296,7 @@ function LayoutSection({ selection }: { selection: Selection }) {
   return (
     <Section
       title="Layout"
-      aside={
+      aside={connectors ? undefined : (
         <ToolButton
           bordered={false}
           label={lockRatio ? "Unlock aspect ratio" : "Lock aspect ratio"}
@@ -251,13 +305,15 @@ function LayoutSection({ selection }: { selection: Selection }) {
         >
           <Icon name="aspect-lock" size={15} />
         </ToolButton>
-      }
+      )}
     >
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1 }}>
         <Field prefix="X" ariaLabel="Position X" type="number" value={round(first.position.x)} invalid={(v) => !finite(v)} onCommit={(v) => update({ positionX: Number(v) })} />
         <Field prefix="Y" ariaLabel="Position Y" type="number" value={round(first.position.y)} invalid={(v) => !finite(v)} onCommit={(v) => update({ positionY: Number(v) })} />
-        <Field prefix="W" ariaLabel="Width" type="number" min={1} value={round(first.width)} invalid={(v) => !(Number(v) >= 1)} onCommit={(v) => setWidth(Math.round(Number(v)))} />
-        <Field prefix="H" ariaLabel="Height" type="number" min={1} value={round(first.height)} invalid={(v) => !(Number(v) >= 1)} onCommit={(v) => setHeight(Math.round(Number(v)))} />
+        <Field prefix={connectors ? "L" : "W"} ariaLabel={connectors ? "Length" : "Width"} type="number" min={1} value={round(first.width)} invalid={(v) => !(Number(v) >= 1)} onCommit={(v) => setWidth(Math.round(Number(v)))} />
+        {!connectors && (
+          <Field prefix="H" ariaLabel="Height" type="number" min={1} value={round(first.height)} invalid={(v) => !(Number(v) >= 1)} onCommit={(v) => setHeight(Math.round(Number(v)))} />
+        )}
         <Field
           prefix={<Icon name="rotate" size={13} strokeWidth={2.2} />}
           suffix="°"

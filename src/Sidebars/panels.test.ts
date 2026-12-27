@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openLeftPanel, setAiBusy, setPanelsOpen, toggleLeftPanel, toggleRightPanel } from "./actions";
-import { presetSprite, TEXT_PRESETS } from "./presets";
+import { ARROW_PRESETS, presetSprite, TEXT_PRESETS } from "./presets";
 import { sidebars } from "./reducers/sidebars";
 
 const initial = sidebars(undefined, { type: "@@INIT" } as any);
@@ -43,10 +43,11 @@ test("focus mode closes every panel, and opens them again on their tabs", () => 
 });
 
 test("a preset lands centred where it's placed", () => {
-  for (const id of [...TEXT_PRESETS.map((p) => p.id), "arrow" as const]) {
+  for (const { id } of [...TEXT_PRESETS, ...ARROW_PRESETS]) {
     const s = presetSprite(id, { x: 300, y: 200 });
     assert.deepEqual(s.position, { x: 300, y: 200 });
-    assert.equal(s.rotation, 0);
+    // The elbow climbs, or it would be a straight line.
+    if (id !== "arrow-elbow") assert.equal(s.rotation, 0);
   }
 });
 

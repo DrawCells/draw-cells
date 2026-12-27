@@ -1,10 +1,12 @@
 "use client";
 
 import { isArrowSprite, isImageSprite, isTextSprite, Sprite } from "../../../Frames/reducers/frames";
+import { isConnector } from "../../../Sprites/arrow";
 import { isStorageKey, stripImageExtension } from "../../../Sprites/catalogue";
 import { useCatalogueMatch } from "../../../Sprites/useCatalogueMatch";
 
-export const kindLabel = (s: Sprite) => (isTextSprite(s) ? "Text" : isArrowSprite(s) ? "Arrow" : "Illustration");
+export const kindLabel = (s: Sprite) =>
+  isTextSprite(s) ? "Text" : isArrowSprite(s) ? (isConnector(s) ? "Connector" : "Shape") : "Illustration";
 
 // A readable name from a storage key: "sprites/Lab/Tube - Open.svg" → "Tube - Open".
 const fileTitle = (url: string | undefined) =>
