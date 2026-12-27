@@ -6,7 +6,18 @@
 // `Sprite` is imported as a type only: the frames module pulls in Konva at
 // runtime.
 import type { ArrowSprite, Position, Sprite } from "../Frames/reducers/frames";
-import { arrowBow, arrowElbow, arrowPath, ArrowTarget, followTargets, isBendable, isConnector } from "../Sprites/arrow";
+import {
+  arrowBow,
+  ArrowElbow,
+  arrowElbow,
+  arrowEnds,
+  arrowFromPoints,
+  arrowPath,
+  ArrowTarget,
+  followTargets,
+  isBendable,
+  isConnector,
+} from "../Sprites/arrow";
 
 // How long a sprite that only exists on one side of a transition takes to
 // fade in or out.
@@ -41,24 +52,76 @@ function lerpTarget(a: ArrowTarget | undefined, b: ArrowTarget | undefined, t: n
   return { id: a.id, x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) };
 }
 
-// The arrow's own part of a pose: its width, bow and connections.
-function arrowPose(from: ArrowSprite, to: ArrowSprite, t: number): Partial<ArrowSprite> {
+// Turning further than this, an arrow spins instead of moving its ends straight
+// to their places, which would shrink it to nothing on the way.
+const SPIN_DEGREES = 90;
+
+// Where an arrow that runs between two points is, when its middle is at
+// `middle`. Each end goes straight to its place, so one that's in the same
+// place in both frames stays there.
+function connectorPlace(from: ArrowSprite, to: ArrowSprite, middle: Position, t: number) {
+  const a = arrowEnds(from);
+  const b = arrowEnds(to);
+  const height = lerp(from.height, to.height, t);
+  const turn = nearestTurn(from.rotation, to.rotation) - from.rotation;
+
+  if (Math.abs(turn) > SPIN_DEGREES && arrowPath(from) !== "elbow") {
+    const rotation = from.rotation + turn * t;
+    const width = lerp(from.width, to.width, t);
+    const still = (p: Position, q: Position) => Math.hypot(p.x - q.x, p.y - q.y) < 0.01;
+    // Around the end that stays, or else around its middle.
+    const reach = still(a.start, b.start) ? width / 2 : still(a.end, b.end) ? -width / 2 : 0;
+    const pivot = reach > 0 ? a.start : reach < 0 ? a.end : middle;
+    const rad = (rotation * Math.PI) / 180;
+    return {
+      position: { x: pivot.x + Math.cos(rad) * reach, y: pivot.y + Math.sin(rad) * reach },
+      width,
+      height,
+      rotation,
+    };
+  }
+
+  // The middle is somewhere else on a circular or chaotic path; the ends go
+  // with it.
+  const straight = lerpPosition(from.position, to.position, t);
+  const end = (p: Position, q: Position) => {
+    const at = lerpPosition(p, q, t);
+    return { x: at.x + middle.x - straight.x, y: at.y + middle.y - straight.y };
+  };
+  return arrowFromPoints(end(a.start, b.start), end(a.end, b.end), height);
+}
+
+// An elbow part of the way through, on an arrow placed at `place`. When it
+// leaves the other way in the next frame, it goes there by way of an L, which
+// is the same line in both.
+function lerpElbow(
+  a: ArrowElbow,
+  b: ArrowElbow,
+  place: ReturnType<typeof connectorPlace>,
+  t: number,
+): ArrowElbow {
+  if (a.axis === b.axis) return { axis: a.axis, at: lerp(a.at, b.at, t) };
+  if (t >= 0.5) return { axis: b.axis, at: lerp(0, b.at, 2 * t - 1) };
+  const { start, end } = arrowEnds(place);
+  return { axis: a.axis, at: lerp(a.at, end[a.axis] - start[a.axis], 2 * t) };
+}
+
+// The arrow's own part of a pose: its place, width, shape and connections.
+function arrowPose(from: ArrowSprite, to: ArrowSprite, middle: Position, t: number): Partial<ArrowSprite> {
   const a = arrowBow(from);
   const b = arrowBow(to);
-  const elbowA = arrowElbow(from);
-  const elbowB = arrowElbow(to);
-  const elbows =
-    arrowPath(from) === "elbow" && arrowPath(to) === "elbow" &&
-    (from.elbow || to.elbow) && elbowA.axis === elbowB.axis;
+  const place = isConnector(from) && isConnector(to) ? connectorPlace(from, to, middle, t) : null;
+  const elbows = arrowPath(from) === "elbow" && arrowPath(to) === "elbow";
   const bends = isBendable(from) && isBendable(to) && (a.bend !== b.bend || a.lean !== b.lean);
   return {
+    ...place,
     startTarget: lerpTarget(from.startTarget, to.startTarget, t),
     endTarget: lerpTarget(from.endTarget, to.endTarget, t),
     ...(from.strokeWidth !== undefined && to.strokeWidth !== undefined
       ? { strokeWidth: lerp(from.strokeWidth, to.strokeWidth, t) }
       : {}),
     ...(bends ? { path: "curved" as const, bend: lerp(a.bend, b.bend, t), lean: lerp(a.lean, b.lean, t) } : {}),
-    ...(elbows ? { elbow: { axis: elbowA.axis, at: lerp(elbowA.at, elbowB.at, t) } } : {}),
+    ...(elbows && place ? { elbow: lerpElbow(arrowElbow(from), arrowElbow(to), place, t) } : {}),
   };
 }
 
@@ -247,12 +310,7 @@ export function sampleSprite(
   if (!from || !to) return [];
 
   const position = movedPosition(from, to, t);
-  const connectors = isArrow(from) && isArrow(to) && isConnector(from) && isConnector(to);
-  const rotation = lerp(
-    from.rotation,
-    connectors ? nearestTurn(from.rotation, to.rotation) : to.rotation,
-    t,
-  );
+  const rotation = lerp(from.rotation, to.rotation, t);
   const opacity = lerp(from.opacity ?? 1, to.opacity ?? 1, t);
 
   if (isText(from) && isText(to) && (from as any).text !== (to as any).text) {
@@ -279,7 +337,7 @@ export function sampleSprite(
       ...(isText(from) && isText(to)
         ? { fontSize: lerp((from as any).fontSize, (to as any).fontSize, t) }
         : {}),
-      ...(isArrow(from) && isArrow(to) ? arrowPose(from, to, t) : {}),
+      ...(isArrow(from) && isArrow(to) ? arrowPose(from, to, position, t) : {}),
     } as Sprite,
   ];
 }

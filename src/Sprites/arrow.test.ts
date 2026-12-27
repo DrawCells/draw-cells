@@ -10,6 +10,7 @@ import {
   bowTowards,
   elbowMiddle,
   elbowThrough,
+  elbowWithEndMoved,
   fitElbow,
   followTargets,
   targetAt,
@@ -121,17 +122,42 @@ test("resizing or turning a whole elbow moves its middle in proportion", () => {
   close(fitElbow({ axis: "x", at: 50 }, box, { ...box, rotation: box.rotation + 180 }).at, -50);
 });
 
-test("when a connected object moves, an elbow's stretch at the other end keeps its length", () => {
-  const at = (extra: Partial<ArrowSprite>) =>
-    arrow({ path: "elbow", ...arrowFromPoints({ x: 0, y: 0 }, { x: 200, y: 80 }), ...extra });
-  // Even past where a new elbow would turn the other way.
-  for (const [x, y] of [[300, 120], [40, 260]]) {
-    const [end] = followTargets([at({ endTarget: { id: "b", x: 0, y: 0 } }), object("b", x, y)]) as ArrowSprite[];
-    assert.equal(end.elbow?.axis, "x");
-    close(end.elbow!.at, 100);
+test("an elbow out past an end stays as far out when the arrow is resized", () => {
+  const wide = (x: number) => arrowFromPoints({ x: 0, y: 0 }, { x, y: 80 });
+  close(fitElbow({ axis: "x", at: -30 }, wide(10), wide(200)).at, -30);
+  close(fitElbow({ axis: "x", at: 40 }, wide(10), wide(200)).at, 230);
+  // Ends that were level and come apart again.
+  close(fitElbow({ axis: "x", at: 0 }, wide(0), wide(200)).at, 100);
+});
+
+test("dragging one end leaves an elbow's middle in place until the end passes it", () => {
+  const before = arrowFromPoints({ x: 0, y: 0 }, { x: 200, y: 80 });
+  const elbow = { axis: "x" as const, at: 100 };
+  const middle = (start: number, end: number) => {
+    const after = arrowFromPoints({ x: start, y: 0 }, { x: end, y: 80 });
+    return elbowMiddle(after, elbowWithEndMoved(elbow, before, after)).x;
+  };
+  close(middle(0, 300), 100);
+  close(middle(-50, 200), 100);
+  close(middle(400, 200), 300);
+});
+
+test("an elbow keeps its shape when both its objects move, one after the other", () => {
+  for (const elbow of [undefined, { axis: "x" as const, at: 50 }]) {
+    const w = arrow({
+      path: "elbow",
+      ...arrowFromPoints({ x: 0, y: 0 }, { x: 200, y: 80 }),
+      startTarget: { id: "a", x: 0, y: 0 },
+      endTarget: { id: "b", x: 0, y: 0 },
+      ...(elbow ? { elbow } : {}),
+    });
+    for (const by of [80, 200, 300]) {
+      const [half] = followTargets([w, object("a", by, 0), object("b", 200, 80)]) as ArrowSprite[];
+      const [done] = followTargets([half, object("a", by, 0), object("b", 200 + by, 80)]) as ArrowSprite[];
+      // Left level in between (at 200), a middle set by hand goes to halfway.
+      close(elbowMiddle(done, arrowElbow(done)).x, by + (by === 200 ? 100 : elbow?.at ?? 100));
+    }
   }
-  const [start] = followTargets([at({ startTarget: { id: "a", x: 0, y: 0 } }), object("a", -50, 10)]) as ArrowSprite[];
-  close(elbowMiddle(start, start.elbow!).x, 100);
 });
 
 test("an elbow with its corner on the end still points the way it arrives", () => {

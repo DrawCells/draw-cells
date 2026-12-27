@@ -409,15 +409,37 @@ export const elbowThrough = (placed: Placed, axis: ArrowElbow["axis"], place: nu
   at: place - arrowEnds(placed).start[axis],
 });
 
-// The elbow of an arrow that's resized or turned as a whole, in proportion.
+// The elbow of an arrow that's been resized, turned, or carried along by the
+// objects it connects. Between the ends its middle stays in proportion; out
+// past one of them it stays as far out.
 export function fitElbow(
-  elbow: ArrowElbow,
+  { axis, at }: ArrowElbow,
   before: Pick<Placed, "width" | "rotation">,
   after: Pick<Placed, "width" | "rotation">,
 ): ArrowElbow {
-  const span = spanOf(before)[elbow.axis];
-  if (Math.abs(span) < 0.01) return elbow;
-  return { axis: elbow.axis, at: (elbow.at * spanOf(after)[elbow.axis]) / span };
+  const from = spanOf(before)[axis];
+  const to = spanOf(after)[axis];
+  if (Math.abs(from) < 0.01) return { axis, at: Math.abs(at) < 0.01 ? to / 2 : at };
+  const part = at / from;
+  const turn = from * to < 0 ? -1 : 1;
+  if (part < 0) return { axis, at: at * turn };
+  if (part > 1) return { axis, at: to + (at - from) * turn };
+  return { axis, at: part * to };
+}
+
+// The elbow after one end is moved by hand. Its middle stays where it is on the
+// canvas, so the stretch at the other end keeps its length, until the end goes
+// past it.
+export function elbowWithEndMoved(elbow: ArrowElbow, before: Placed, after: Placed): ArrowElbow {
+  const { axis } = elbow;
+  const place = elbowMiddle(before, elbow)[axis];
+  const isBetween = (placed: Placed) => {
+    const { start, end } = arrowEnds(placed);
+    return place >= Math.min(start[axis], end[axis]) - 0.01 && place <= Math.max(start[axis], end[axis]) + 0.01;
+  };
+  return isBetween(before) && !isBetween(after)
+    ? fitElbow(elbow, before, after)
+    : elbowThrough(after, axis, place);
 }
 
 // The middle of an elbow's middle stretch on the canvas.
@@ -500,13 +522,7 @@ export function followTargets(sprites: Sprite[]): Sprite[] {
     if (Math.hypot(end.x - start.x, end.y - start.y) < 1) return s;
     changed = true;
     const placed = arrowFromPoints(start, end, s.height);
-    // With one end in place the elbow's middle stays where it is. Otherwise it
-    // moves with the arrow.
-    let elbow = s.elbow && fitElbow(s.elbow, s, placed);
-    if (arrowPath(s) === "elbow" && moved(start, now.start) !== moved(end, now.end)) {
-      const { axis } = arrowElbow(s);
-      elbow = elbowThrough(placed, axis, elbowMiddle(s, arrowElbow(s))[axis]);
-    }
+    const elbow = s.elbow && fitElbow(s.elbow, s, placed);
     return { ...s, ...placed, ...(elbow ? { elbow } : {}) };
   });
   return changed ? next : sprites;

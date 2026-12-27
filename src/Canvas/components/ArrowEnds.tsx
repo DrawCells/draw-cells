@@ -19,6 +19,7 @@ import {
   bowTowards,
   elbowMiddle,
   elbowThrough,
+  elbowWithEndMoved,
   hasElbowRoom,
   isBendable,
   MIN_ARROW_LENGTH,
@@ -57,7 +58,8 @@ function inSteps(from: Position, to: Position): Position {
 // between the ends, and near flat to a straight line, unless Alt/Option is
 // held. An elbow's handle slides its middle stretch between the ends, and
 // snaps to halfway and to either end; a double-click puts it back to where a
-// new elbow has it. Moving an end leaves the middle stretch where it is.
+// new elbow has it. Moving an end leaves the middle stretch where it is,
+// unless the end goes past it.
 export default function ArrowEnds({
   arrow,
   shapeRefs,
@@ -192,8 +194,8 @@ export default function ArrowEnds({
       state.target = target ?? undefined;
       const [start, end] = side === "start" ? [at, state.fixed] : [state.fixed, at];
       const placed = arrowFromPoints(start, end, arrow.height);
-      if (state.middle) {
-        state.elbow = elbowThrough(placed, state.middle.axis, state.middle.place);
+      if (elbow) {
+        state.elbow = elbowWithEndMoved(elbow, arrow, placed);
         reshapeNode({ elbow: state.elbow });
       }
       placeArrowNode(node, placed);
