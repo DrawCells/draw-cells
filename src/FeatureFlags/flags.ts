@@ -1,7 +1,7 @@
 // Every flag the app knows about. A key here with no row in feature_flags is
 // off; the flags dialog on /admin lists these, and granting one to a user
 // creates its row.
-export const FEATURE_FLAGS = ["ai_agent", "object_toolbar"] as const;
+export const FEATURE_FLAGS = ["ai_agent"] as const;
 export type FeatureFlag = (typeof FEATURE_FLAGS)[number];
 export type FeatureFlags = Record<FeatureFlag, boolean>;
 
