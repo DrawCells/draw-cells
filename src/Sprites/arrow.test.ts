@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ArrowSprite, Sprite } from "../Frames/reducers/frames";
-import { arrowDrawing, arrowEnds, arrowFromPoints, arrowMiddle, bendTowards, followTargets, targetAt } from "./arrow";
+import { arrowDrawing, arrowEnds, arrowFromPoints, arrowMiddle, bowTowards, followTargets, targetAt } from "./arrow";
 
 const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-2, `${a} ≈ ${b}`);
 const closePoint = (a: { x: number; y: number }, b: { x: number; y: number }) => {
@@ -108,10 +108,21 @@ test("a curve can bow to either side, and past a half circle reaches beyond its 
 test("bending towards a point beside the middle brings the middle there, at any angle", () => {
   for (const rotation of [0, 35, 90, 180, -120]) {
     const box = { position: { x: 50, y: 80 }, width: 200, rotation };
-    for (const bend of [0.3, -0.5]) close(bendTowards(box, arrowMiddle(box, bend)), bend);
+    for (const bow of [{ bend: 0.3, lean: 0 }, { bend: -0.5, lean: 0.4 }]) {
+      const back = bowTowards(box, arrowMiddle(box, bow));
+      close(back.bend, bow.bend);
+      close(back.lean, bow.lean);
+    }
   }
   // Up is a positive bend for an arrow that points right, and it has a limit.
-  close(bendTowards({ position: { x: 0, y: 0 }, width: 100, rotation: 0 }, { x: 0, y: -900 }), 1);
+  close(bowTowards({ position: { x: 0, y: 0 }, width: 100, rotation: 0 }, { x: 0, y: -900 }).bend, 1);
+});
+
+test("the line passes through the arrow's middle when it leans", () => {
+  const { parts } = drawn({ path: "curved", bend: 0.4, lean: 0.25, endCap: "none" });
+  const [x0, y0, x1, y1, x2, y2, x3, y3] = parts[0].d.match(/-?[\d.]+/g)!.map(Number);
+  close((x0 + 3 * x1 + 3 * x2 + x3) / 8, 60 + 0.25 * 120);
+  close((y0 + 3 * y1 + 3 * y2 + y3) / 8, 12 - 0.4 * 120);
 });
 
 test("a point is on an object only inside its box, turned with it", () => {

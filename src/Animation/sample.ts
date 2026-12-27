@@ -6,7 +6,7 @@
 // `Sprite` is imported as a type only: the frames module pulls in Konva at
 // runtime.
 import type { ArrowSprite, Position, Sprite } from "../Frames/reducers/frames";
-import { arrowBend, ArrowTarget, followTargets, isBendable, isConnector } from "../Sprites/arrow";
+import { arrowBow, ArrowTarget, followTargets, isBendable, isConnector } from "../Sprites/arrow";
 
 // How long a sprite that only exists on one side of a transition takes to
 // fade in or out.
@@ -41,16 +41,18 @@ function lerpTarget(a: ArrowTarget | undefined, b: ArrowTarget | undefined, t: n
   return { id: a.id, x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) };
 }
 
-// The arrow's own part of a pose: its width, bend and connections.
+// The arrow's own part of a pose: its width, bow and connections.
 function arrowPose(from: ArrowSprite, to: ArrowSprite, t: number): Partial<ArrowSprite> {
-  const bends = isBendable(from) && isBendable(to) && arrowBend(from) !== arrowBend(to);
+  const a = arrowBow(from);
+  const b = arrowBow(to);
+  const bends = isBendable(from) && isBendable(to) && (a.bend !== b.bend || a.lean !== b.lean);
   return {
     startTarget: lerpTarget(from.startTarget, to.startTarget, t),
     endTarget: lerpTarget(from.endTarget, to.endTarget, t),
     ...(from.strokeWidth !== undefined && to.strokeWidth !== undefined
       ? { strokeWidth: lerp(from.strokeWidth, to.strokeWidth, t) }
       : {}),
-    ...(bends ? { path: "curved" as const, bend: lerp(arrowBend(from), arrowBend(to), t) } : {}),
+    ...(bends ? { path: "curved" as const, bend: lerp(a.bend, b.bend, t), lean: lerp(a.lean, b.lean, t) } : {}),
   };
 }
 

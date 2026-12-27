@@ -16,8 +16,8 @@ export const drawingOf = (node: any) =>
 
 // What makes a Konva Shape an arrow. Its place and size are the node's own.
 export function arrowShapeConfig(s: ArrowSprite) {
-  const { stroke, strokeWidth, startCap, endCap, dash, path, bend } = s;
-  const arrowStyle: ArrowStyle = { stroke, strokeWidth, startCap, endCap, dash, path, bend };
+  const { stroke, strokeWidth, startCap, endCap, dash, path, bend, lean } = s;
+  const arrowStyle: ArrowStyle = { stroke, strokeWidth, startCap, endCap, dash, path, bend, lean };
   return {
     arrowStyle,
     sceneFunc: (ctx: any, shape: any) => {

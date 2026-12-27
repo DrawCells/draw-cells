@@ -33,6 +33,16 @@ export interface ArrowStyle {
   // length: to the left of the way it points when positive (up, when it points
   // right), to the right when negative. Half its length is a half circle.
   bend?: number;
+  // How far a curved arrow's middle is from halfway between its ends, along
+  // the way it points, as a fraction of its length: towards its end when
+  // positive.
+  lean?: number;
+}
+
+// The middle of an arrow's line, as its bend and lean.
+export interface ArrowBow {
+  bend: number;
+  lean: number;
 }
 
 export const DEFAULT_ARROW_COLOR = "#000000";
@@ -49,9 +59,10 @@ export const arrowEndCap = (s: ArrowStyle): ArrowCap => s.endCap ?? "arrow";
 export const arrowDash = (s: ArrowStyle): ArrowDash => s.dash ?? "solid";
 // How much the arrow bends as it's drawn: a straight one not at all.
 export const DEFAULT_BEND = 0.225;
-export const MAX_BEND = 1;
-export const arrowBend = (s: ArrowStyle): number =>
-  arrowPath(s) === "curved" ? s.bend ?? DEFAULT_BEND : 0;
+// The furthest the middle goes, either way.
+export const MAX_BOW = 1;
+export const arrowBow = (s: ArrowStyle): ArrowBow =>
+  arrowPath(s) === "curved" ? { bend: s.bend ?? DEFAULT_BEND, lean: s.lean ?? 0 } : { bend: 0, lean: 0 };
 // Whether the arrow can be bent by its middle, which turns a straight one into
 // a curve.
 export const isBendable = (s: ArrowStyle): boolean => {
@@ -139,17 +150,19 @@ interface Line {
   reach: Position[];
 }
 
-function lineOf(path: ArrowPath, width: number, height: number, rotation: number, bend: number): Line {
+function lineOf(path: ArrowPath, width: number, height: number, rotation: number, { bend, lean }: ArrowBow): Line {
   const mid = height / 2;
   const start = { x: 0, y: mid };
   const end = { x: width, y: mid };
 
   if (path === "curved") {
-    // A circle's arc, as near as one curve gets to it.
+    // A circle's arc, as near as one curve gets to it. Leaning shifts both
+    // of its control points, so the middle moves by three quarters of that.
     const lift = (width * bend * 4) / 3;
     const inset = (width * (1 - 4 * bend * bend)) / 3;
-    const c1 = { x: inset, y: mid - lift };
-    const c2 = { x: width - inset, y: mid - lift };
+    const shift = (width * lean * 4) / 3;
+    const c1 = { x: inset + shift, y: mid - lift };
+    const c2 = { x: width - inset + shift, y: mid - lift };
     const on = (t: number, a: number, b: number, c: number, d: number) =>
       (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t ** 2 * c + t ** 3 * d;
     return {
@@ -279,7 +292,7 @@ export function arrowDrawing(
     };
   }
 
-  const line = lineOf(path, width, height, s.rotation, arrowBend(s));
+  const line = lineOf(path, width, height, s.rotation, arrowBow(s));
   const classic = s.strokeWidth === undefined;
   const heads: ArrowPart[] = [];
   const reach = [...line.reach];
@@ -366,17 +379,16 @@ export function arrowEnds({ position, width, rotation }: Pick<Box, "position" | 
 type Placed = Pick<Box, "position" | "width" | "rotation">;
 
 // The middle of a straight or curved arrow's line on the canvas.
-export function arrowMiddle({ position, width, rotation }: Placed, bend: number): Position {
-  const rad = (rotation * Math.PI) / 180;
-  const out = bend * width;
-  return { x: position.x + Math.sin(rad) * out, y: position.y - Math.cos(rad) * out };
+export function arrowMiddle({ position, width, rotation }: Placed, { bend, lean }: ArrowBow): Position {
+  const offset = turned({ x: lean * width, y: -bend * width }, rotation);
+  return { x: position.x + offset.x, y: position.y + offset.y };
 }
 
-// The bend that brings the arrow's middle as near to a canvas point as it gets.
-export function bendTowards({ position, width, rotation }: Placed, point: Position): number {
-  const rad = (rotation * Math.PI) / 180;
-  const out = (point.x - position.x) * Math.sin(rad) - (point.y - position.y) * Math.cos(rad);
-  return Math.min(MAX_BEND, Math.max(-MAX_BEND, out / width));
+// The bow that brings the arrow's middle to a canvas point, or as near as it gets.
+export function bowTowards({ position, width, rotation }: Placed, point: Position): ArrowBow {
+  const local = turned({ x: point.x - position.x, y: point.y - position.y }, -rotation);
+  const limit = (v: number) => Math.min(MAX_BOW, Math.max(-MAX_BOW, v));
+  return { bend: limit(-local.y / width), lean: limit(local.x / width) };
 }
 
 // ── Connections ─────────────────────────────────────────────────────────────

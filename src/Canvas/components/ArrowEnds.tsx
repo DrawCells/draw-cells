@@ -6,13 +6,14 @@ import { useDispatch, useSelector } from "react-redux";
 import { updateSpriteById } from "../../Frames/actions";
 import { ArrowSprite, isArrowSprite, Position, Sprite } from "../../Frames/reducers/frames";
 import {
-  arrowBend,
+  ArrowBow,
+  arrowBow,
   arrowEnds,
   arrowFromPoints,
   arrowMiddle,
   ArrowStyle,
   ArrowTarget,
-  bendTowards,
+  bowTowards,
   isBendable,
   MIN_ARROW_LENGTH,
   targetAt,
@@ -43,7 +44,9 @@ function inSteps(from: Position, to: Position): Position {
 // keeps the arrow to 45° steps. Alt/Option neither connects nor snaps.
 //
 // A straight or curved arrow also has a handle on its middle, which bends it
-// to either side. Near flat it snaps straight, unless Alt/Option is held.
+// to either side and leans the curve towards either end. It snaps to halfway
+// between the ends, and near flat to a straight line, unless Alt/Option is
+// held.
 export default function ArrowEnds({
   arrow,
   shapeRefs,
@@ -67,8 +70,8 @@ export default function ArrowEnds({
   const drag = useRef<{ target?: ArrowTarget; fixed: Position; at: Position } | null>(null);
 
   const middle = useRef<any>(null);
-  // The bend being dragged to.
-  const bending = useRef<number | null>(null);
+  // The bow being dragged to.
+  const bending = useRef<ArrowBow | null>(null);
 
   const nodeOf = () => shapeRefs.current?.[arrow.id]?.current;
   const placedNow = () => {
@@ -90,8 +93,7 @@ export default function ArrowEnds({
       placeMiddle();
     };
     const placeMiddle = () => {
-      const bend = bending.current ?? arrowBend(arrow);
-      middle.current?.position(arrowMiddle(placedNow(), bend));
+      middle.current?.position(arrowMiddle(placedNow(), bending.current ?? arrowBow(arrow)));
     };
     place();
     const events = ["x", "y", "width", "rotation"].map((a) => `${a}Change.arrowEnds`).join(" ");
@@ -183,26 +185,30 @@ export default function ArrowEnds({
   };
 
   // Flat is a straight arrow, so the Path control says so too.
-  const bentStyle = (bend: number): Pick<ArrowStyle, "path" | "bend"> =>
-    bend === 0 ? { path: "straight", bend: undefined } : { path: "curved", bend };
+  const bentStyle = ({ bend, lean }: ArrowBow): Pick<ArrowStyle, "path" | "bend" | "lean"> =>
+    bend === 0 ? { path: "straight", bend: undefined, lean: undefined } : { path: "curved", bend, lean };
 
   const moveMiddle = (e: any) => {
     const node = nodeOf();
     const handle = middle.current;
     if (!node || !handle) return;
     const placed = placedNow();
-    let bend = bendTowards(placed, { x: handle.x(), y: handle.y() });
-    if (!e.evt?.altKey && Math.abs(bend) * placed.width <= ALIGN_DISTANCE / scale) bend = 0;
-    bending.current = bend;
-    node.setAttr("arrowStyle", { ...node.getAttr("arrowStyle"), ...bentStyle(bend) });
-    handle.position(arrowMiddle(placed, bend));
+    const bow = bowTowards(placed, { x: handle.x(), y: handle.y() });
+    const snap = (v: number) =>
+      !e.evt?.altKey && Math.abs(v) * placed.width <= ALIGN_DISTANCE / scale ? 0 : v;
+    bow.bend = snap(bow.bend);
+    // A straight line has nothing to lean.
+    bow.lean = bow.bend === 0 ? 0 : snap(bow.lean);
+    bending.current = bow;
+    node.setAttr("arrowStyle", { ...node.getAttr("arrowStyle"), ...bentStyle(bow) });
+    handle.position(arrowMiddle(placed, bow));
   };
 
   const endMiddle = () => {
-    const bend = bending.current;
+    const bow = bending.current;
     bending.current = null;
     nodeOf()?.setAttr("endDragged", false);
-    if (bend !== null) dispatch(updateSpriteById({ id: arrow.id, fields: bentStyle(bend) }));
+    if (bow) dispatch(updateSpriteById({ id: arrow.id, fields: bentStyle(bow) }));
   };
 
   const connected = (side: Side) => {
