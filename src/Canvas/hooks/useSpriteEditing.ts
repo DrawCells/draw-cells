@@ -6,7 +6,8 @@ import {
   SpritePatch,
   updateSprites,
 } from "../../Frames/actions";
-import { Sprite } from "../../Frames/reducers/frames";
+import { isArrowSprite, Sprite } from "../../Frames/reducers/frames";
+import { fitElbow } from "../../Sprites/arrow";
 import State from "../../stateInterface";
 
 // Selecting, moving and resizing sprites on the canvas.
@@ -71,6 +72,11 @@ export function useSpriteEditing({ stageReady }: { stageReady: boolean }) {
       const width = Math.max(5, n.width() * Math.abs(n.scaleX()));
       const height = Math.max(5, n.height() * Math.abs(n.scaleY()));
       n.setAttrs({ width, height, offsetX: width / 2, offsetY: height / 2, scaleX: 1, scaleY: 1 });
+      const sprite = selectedSprites.find((s) => s.id === n.attrs.spriteId);
+      if (sprite && isArrowSprite(sprite) && sprite.elbow) {
+        const elbow = fitElbow(sprite.elbow, sprite, { width, rotation: n.rotation() });
+        n.setAttr("arrowStyle", { ...n.getAttr("arrowStyle"), elbow });
+      }
     }
   };
 

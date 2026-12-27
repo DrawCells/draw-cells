@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ArrowSprite, Sprite } from "../Frames/reducers/frames";
-import { arrowDrawing, arrowEnds, arrowFromPoints, arrowMiddle, bowTowards, followTargets, targetAt } from "./arrow";
+import {
+  arrowDrawing,
+  arrowElbow,
+  arrowEnds,
+  arrowFromPoints,
+  arrowMiddle,
+  bowTowards,
+  elbowMiddle,
+  elbowThrough,
+  fitElbow,
+  followTargets,
+  targetAt,
+} from "./arrow";
 
 const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-2, `${a} ≈ ${b}`);
 const closePoint = (a: { x: number; y: number }, b: { x: number; y: number }) => {
@@ -93,20 +105,38 @@ test("an elbow's corners stay square to the canvas at any angle", () => {
   }
 });
 
-test("an elbow's middle stretch goes where its handle is, along the longer side", () => {
-  for (const [end, handle] of [
-    [{ x: 200, y: 80 }, { x: 150, y: 40 }],
-    [{ x: -60, y: 200 }, { x: -30, y: 40 }],
-  ]) {
-    const box = arrowFromPoints({ x: 0, y: 0 }, end);
-    const bow = bowTowards(box, handle, "elbow");
-    closePoint(arrowMiddle(box, bow, "elbow"), handle);
+test("an elbow leaves along its longer side and crosses halfway, until it's set", () => {
+  const wide = arrowFromPoints({ x: 10, y: 10 }, { x: 210, y: 90 });
+  const { axis, at } = arrowElbow(wide);
+  assert.equal(axis, "x");
+  close(at, 100);
+  closePoint(elbowMiddle(wide, { axis, at }), { x: 110, y: 50 });
+  assert.equal(arrowElbow(arrowFromPoints({ x: 0, y: 0 }, { x: -60, y: 200 })).axis, "y");
+  close(elbowMiddle(wide, elbowThrough(wide, "x", 150)).x, 150);
+});
+
+test("resizing or turning a whole elbow moves its middle in proportion", () => {
+  const box = arrowFromPoints({ x: 0, y: 0 }, { x: 200, y: 80 });
+  close(fitElbow({ axis: "x", at: 50 }, box, { ...box, width: box.width * 2 }).at, 100);
+  close(fitElbow({ axis: "x", at: 50 }, box, { ...box, rotation: box.rotation + 180 }).at, -50);
+});
+
+test("when a connected object moves, an elbow's stretch at the other end keeps its length", () => {
+  const at = (extra: Partial<ArrowSprite>) =>
+    arrow({ path: "elbow", ...arrowFromPoints({ x: 0, y: 0 }, { x: 200, y: 80 }), ...extra });
+  // Even past where a new elbow would turn the other way.
+  for (const [x, y] of [[300, 120], [40, 260]]) {
+    const [end] = followTargets([at({ endTarget: { id: "b", x: 0, y: 0 } }), object("b", x, y)]) as ArrowSprite[];
+    assert.equal(end.elbow?.axis, "x");
+    close(end.elbow!.at, 100);
   }
+  const [start] = followTargets([at({ startTarget: { id: "a", x: 0, y: 0 } }), object("a", -50, 10)]) as ArrowSprite[];
+  close(elbowMiddle(start, start.elbow!).x, 100);
 });
 
 test("an elbow with its corner on the end still points the way it arrives", () => {
   const box = arrowFromPoints({ x: 0, y: 0 }, { x: 200, y: 80 });
-  const { parts } = arrowDrawing({ path: "elbow", lean: 0.5, dash: "dashed", strokeWidth: 2, ...box });
+  const { parts } = arrowDrawing({ path: "elbow", elbow: { axis: "x", at: 200 }, dash: "dashed", strokeWidth: 2, ...box });
   // The head's two corners, back on the canvas: both above the end.
   const rad = (box.rotation * Math.PI) / 180;
   const [x1, y1, , , x2, y2] = parts[1].d.match(/-?[\d.]+/g)!.map(Number);
@@ -131,13 +161,13 @@ test("bending towards a point beside the middle brings the middle there, at any 
   for (const rotation of [0, 35, 90, 180, -120]) {
     const box = { position: { x: 50, y: 80 }, width: 200, rotation };
     for (const bow of [{ bend: 0.3, lean: 0 }, { bend: -0.5, lean: 0.4 }]) {
-      const back = bowTowards(box, arrowMiddle(box, bow, "curved"), "curved");
+      const back = bowTowards(box, arrowMiddle(box, bow));
       close(back.bend, bow.bend);
       close(back.lean, bow.lean);
     }
   }
   // Up is a positive bend for an arrow that points right, and it has a limit.
-  close(bowTowards({ position: { x: 0, y: 0 }, width: 100, rotation: 0 }, { x: 0, y: -900 }, "curved").bend, 1);
+  close(bowTowards({ position: { x: 0, y: 0 }, width: 100, rotation: 0 }, { x: 0, y: -900 }).bend, 1);
 });
 
 test("the line passes through the arrow's middle when it leans", () => {

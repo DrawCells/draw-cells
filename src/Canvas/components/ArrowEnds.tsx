@@ -8,6 +8,8 @@ import { ArrowSprite, isArrowSprite, Position, Sprite } from "../../Frames/reduc
 import {
   ArrowBow,
   arrowBow,
+  ArrowElbow,
+  arrowElbow,
   arrowEnds,
   arrowFromPoints,
   arrowMiddle,
@@ -15,7 +17,9 @@ import {
   ArrowStyle,
   ArrowTarget,
   bowTowards,
-  elbowSlide,
+  elbowMiddle,
+  elbowThrough,
+  hasElbowRoom,
   isBendable,
   MIN_ARROW_LENGTH,
   targetAt,
@@ -27,6 +31,7 @@ import { snapToGrid } from "../grid";
 import { placeArrowNode } from "../hooks/useArrowFollowing";
 
 type Side = "start" | "end";
+type Shape = Pick<ArrowStyle, "path" | "bend" | "lean" | "elbow">;
 
 // Shorter than this on screen, the middle handle would crowd the ends and
 // leave nothing to drag the arrow by.
@@ -51,7 +56,8 @@ function inSteps(from: Position, to: Position): Position {
 // to either side and leans the curve towards either end. It snaps to halfway
 // between the ends, and near flat to a straight line, unless Alt/Option is
 // held. An elbow's handle slides its middle stretch between the ends, and
-// snaps to halfway and to either end.
+// snaps to halfway and to either end; a double-click puts it back to where a
+// new elbow has it. Moving an end leaves the middle stretch where it is.
 export default function ArrowEnds({
   arrow,
   shapeRefs,
@@ -72,14 +78,21 @@ export default function ArrowEnds({
   const handles = { start: useRef<any>(null), end: useRef<any>(null) };
   // The object the dragged end would connect to, outlined meanwhile.
   const [over, setOver] = useState<Sprite | null>(null);
-  const drag = useRef<{ target?: ArrowTarget; fixed: Position; at: Position } | null>(null);
+  const drag = useRef<{
+    target?: ArrowTarget;
+    fixed: Position;
+    at: Position;
+    // Where an elbow's middle stretch stays meanwhile.
+    middle?: { axis: ArrowElbow["axis"]; place: number };
+    elbow?: ArrowElbow;
+  } | null>(null);
 
   const path = arrowPath(arrow);
-  const slide = path === "elbow" ? elbowSlide(arrow, MIN_ELBOW / scale) : null;
-  const hasMiddle = isBendable(arrow) || slide !== null;
+  const elbow = path === "elbow" ? arrowElbow(arrow) : null;
+  const hasMiddle = isBendable(arrow) || (!!elbow && hasElbowRoom(arrow, elbow, MIN_ELBOW / scale));
   const middle = useRef<any>(null);
-  // The bow being dragged to.
-  const bending = useRef<ArrowBow | null>(null);
+  // The shape being dragged to.
+  const reshaping = useRef<Shape | null>(null);
 
   const nodeOf = () => shapeRefs.current?.[arrow.id]?.current;
   const placedNow = () => {
@@ -89,6 +102,16 @@ export default function ArrowEnds({
       : arrow;
   };
   const endsNow = () => arrowEnds(placedNow());
+  // Where the middle handle goes for the arrow with a changed shape.
+  const middleOf = (shape: Shape) => {
+    const placed = placedNow();
+    const style = { ...arrow, ...shape };
+    return elbow ? elbowMiddle(placed, arrowElbow({ ...style, ...placed })) : arrowMiddle(placed, arrowBow(style));
+  };
+  const reshapeNode = (shape: Shape) => {
+    const node = nodeOf();
+    node?.setAttr("arrowStyle", { ...node.getAttr("arrowStyle"), ...shape });
+  };
 
   // The handles follow the arrow's node, which moves without a render while
   // the arrow is dragged.
@@ -101,7 +124,7 @@ export default function ArrowEnds({
       placeMiddle();
     };
     const placeMiddle = () => {
-      middle.current?.position(arrowMiddle(placedNow(), bending.current ?? arrowBow(arrow), path));
+      middle.current?.position(middleOf(drag.current?.elbow ? { elbow: drag.current.elbow } : reshaping.current ?? {}));
     };
     place();
     const events = ["x", "y", "width", "rotation"].map((a) => `${a}Change.arrowEnds`).join(" ");
@@ -123,6 +146,7 @@ export default function ArrowEnds({
       target: undefined,
       fixed: side === "start" ? ends.end : ends.start,
       at: ends[side],
+      middle: elbow ? { axis: elbow.axis, place: elbowMiddle(placedNow(), elbow)[elbow.axis] } : undefined,
     };
   };
 
@@ -151,9 +175,14 @@ export default function ArrowEnds({
         at = inSteps(state.fixed, pointer);
       } else {
         const near = ALIGN_DISTANCE / scale;
-        const snap = (value: number, other: number) =>
-          Math.abs(value - other) <= near ? other : showGrid && gridSnap ? snapToGrid(value, gridSize) : value;
-        at = { x: snap(pointer.x, state.fixed.x), y: snap(pointer.y, state.fixed.y) };
+        const snap = (axis: "x" | "y") => {
+          const value = pointer[axis];
+          // In line with an elbow's middle stretch too, which makes it an L.
+          const lines = [state.fixed[axis], ...(state.middle?.axis === axis ? [state.middle.place] : [])];
+          const line = lines.find((l) => Math.abs(value - l) <= near);
+          return line ?? (showGrid && gridSnap ? snapToGrid(value, gridSize) : value);
+        };
+        at = { x: snap("x"), y: snap("y") };
       }
     }
 
@@ -162,7 +191,12 @@ export default function ArrowEnds({
       state.at = at;
       state.target = target ?? undefined;
       const [start, end] = side === "start" ? [at, state.fixed] : [state.fixed, at];
-      placeArrowNode(node, arrowFromPoints(start, end, arrow.height));
+      const placed = arrowFromPoints(start, end, arrow.height);
+      if (state.middle) {
+        state.elbow = elbowThrough(placed, state.middle.axis, state.middle.place);
+        reshapeNode({ elbow: state.elbow });
+      }
+      placeArrowNode(node, placed);
       if (object?.id !== over?.id) setOver(object);
     }
     handle.position(state.at);
@@ -184,6 +218,7 @@ export default function ArrowEnds({
           positionY: position.y,
           width,
           rotation,
+          ...(state.elbow ? { elbow: state.elbow } : {}),
           // Both are named, so the store keeps the other end's connection.
           startTarget: side === "start" ? state.target : arrow.startTarget,
           endTarget: side === "end" ? state.target : arrow.endTarget,
@@ -193,10 +228,8 @@ export default function ArrowEnds({
   };
 
   // Flat is a straight arrow, so the Path control says so too.
-  const bentStyle = ({ bend, lean }: ArrowBow): Pick<ArrowStyle, "path" | "bend" | "lean"> =>
-    path === "elbow"
-      ? { path, lean }
-      : bend === 0
+  const bentStyle = ({ bend, lean }: ArrowBow): Shape =>
+    bend === 0
         ? { path: "straight", bend: undefined, lean: undefined }
         : { path: "curved", bend, lean };
 
@@ -205,28 +238,31 @@ export default function ArrowEnds({
     const handle = middle.current;
     if (!node || !handle) return;
     const placed = placedNow();
-    const bow = bowTowards(placed, { x: handle.x(), y: handle.y() }, path);
-    const snap = (v: number, length: number, stops = [0]) =>
-      e.evt?.altKey ? v : stops.find((stop) => Math.abs(v - stop) * length <= ALIGN_DISTANCE / scale) ?? v;
-    if (path === "elbow") {
-      const ends = arrowEnds(placed);
-      const length = Math.max(Math.abs(ends.end.x - ends.start.x), Math.abs(ends.end.y - ends.start.y));
-      bow.lean = snap(bow.lean, length, [0, -0.5, 0.5]);
+    const pointer = { x: handle.x(), y: handle.y() };
+    const near = e.evt?.altKey ? -1 : ALIGN_DISTANCE / scale;
+    let shape: Shape;
+    if (elbow) {
+      const { axis } = elbow;
+      const { start, end } = arrowEnds(placed);
+      const stop = [placed.position, start, end].find((p) => Math.abs(p[axis] - pointer[axis]) <= near);
+      shape = { elbow: elbowThrough(placed, axis, (stop ?? pointer)[axis]) };
     } else {
-      bow.bend = snap(bow.bend, placed.width);
+      const bow = bowTowards(placed, pointer);
+      const snap = (v: number) => (Math.abs(v) * placed.width <= near ? 0 : v);
+      const bend = snap(bow.bend);
       // A straight line has nothing to lean.
-      bow.lean = bow.bend === 0 ? 0 : snap(bow.lean, placed.width);
+      shape = bentStyle({ bend, lean: bend === 0 ? 0 : snap(bow.lean) });
     }
-    bending.current = bow;
-    node.setAttr("arrowStyle", { ...node.getAttr("arrowStyle"), ...bentStyle(bow) });
-    handle.position(arrowMiddle(placed, bow, path));
+    reshaping.current = shape;
+    reshapeNode(shape);
+    handle.position(middleOf(shape));
   };
 
   const endMiddle = () => {
-    const bow = bending.current;
-    bending.current = null;
+    const shape = reshaping.current;
+    reshaping.current = null;
     nodeOf()?.setAttr("endDragged", false);
-    if (bow) dispatch(updateSpriteById({ id: arrow.id, fields: bentStyle(bow) }));
+    if (shape) dispatch(updateSpriteById({ id: arrow.id, fields: shape }));
   };
 
   const connected = (side: Side) => {
@@ -260,11 +296,14 @@ export default function ArrowEnds({
           strokeWidth={1.5 / scale}
           hitStrokeWidth={8 / scale}
           draggable
-          onMouseEnter={() => onCursor(slide === "x" ? "ew-resize" : slide === "y" ? "ns-resize" : "grab")}
+          onMouseEnter={() => onCursor(elbow ? (elbow.axis === "x" ? "ew-resize" : "ns-resize") : "grab")}
           onMouseLeave={() => onCursor("default")}
           onDragStart={() => nodeOf()?.setAttr("endDragged", true)}
           onDragMove={moveMiddle}
           onDragEnd={endMiddle}
+          onDblClick={() => {
+            if (arrow.elbow) dispatch(updateSpriteById({ id: arrow.id, fields: { elbow: undefined } }));
+          }}
         />
       )}
       {(["start", "end"] as const).map((side) => (

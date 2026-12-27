@@ -1,5 +1,5 @@
 import { generateId } from "../../helpers";
-import { ArrowStyle, ArrowTarget, followTargets } from "../../Sprites/arrow";
+import { ArrowStyle, ArrowTarget, fitElbow, followTargets } from "../../Sprites/arrow";
 import { Actions } from "../actions";
 import {
   backgroundFields,
@@ -196,6 +196,14 @@ const withDetachedEnds = (
   const targets = [sprite.startTarget, sprite.endTarget];
   if (targets.some((t) => t && isPatched(t.id))) return fields;
   return { ...fields, startTarget: undefined, endTarget: undefined };
+};
+
+// An arrow resized or turned as a whole takes its elbow along in proportion.
+// Moving one of its ends sets the elbow itself (see ArrowEnds).
+const withFittedElbow = (sprite: Sprite, fields: Record<string, any>): Record<string, any> => {
+  if (!isArrowSprite(sprite) || !sprite.elbow || "elbow" in fields) return fields;
+  if (!("width" in fields || "rotation" in fields)) return fields;
+  return { ...fields, elbow: fitElbow(sprite.elbow, sprite, { ...sprite, ...fields }) };
 };
 
 // Writes an edited current frame back into the frames list, with connected
@@ -398,7 +406,7 @@ export const frames = (
         if (!fields) return null;
         return applySpriteFields(
           sprite,
-          withDetachedEnds(sprite, fields, (id) => patchById.has(id.toString())),
+          withDetachedEnds(sprite, withFittedElbow(sprite, fields), (id) => patchById.has(id.toString())),
         );
       };
 

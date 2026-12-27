@@ -1,11 +1,11 @@
 import { RefObject } from "react";
 import { useSelector } from "react-redux";
-import { isArrowSprite, Sprite } from "../../Frames/reducers/frames";
+import { ArrowSprite, isArrowSprite, Sprite } from "../../Frames/reducers/frames";
 import { followTargets } from "../../Sprites/arrow";
 import State from "../../stateInterface";
 
 // A sprite where its node is now, partway through a drag or a resize.
-export const liveSprite = (sprite: Sprite, node: any): Sprite =>
+const liveSprite = (sprite: Sprite, node: any): Sprite =>
   node
     ? {
         ...sprite,
@@ -30,15 +30,20 @@ export function useArrowFollowing(shapeRefs: RefObject<Record<string, any>>) {
   const selected = useSelector((state: State) => state.frames.currentSprites);
 
   return () => {
-    if (!sprites?.some((s) => isArrowSprite(s) && (s.startTarget || s.endTarget))) return;
+    const isConnected = (s: Sprite): s is ArrowSprite => isArrowSprite(s) && !!(s.startTarget || s.endTarget);
+    if (!sprites?.some(isConnected)) return;
     const nodeOf = (s: Sprite) => shapeRefs.current?.[s.id]?.current;
     // Arrows in the selection are being moved themselves.
     const moving = new Set(selected.map((s) => s.id.toString()));
-    const live = sprites.map((s) => liveSprite(s, nodeOf(s)));
-    followTargets(live).forEach((s, i) => {
-      if (s === live[i] || moving.has(s.id.toString())) return;
-      const node = nodeOf(s);
-      if (node) placeArrowNode(node, s);
-    });
+    const follows = (s: Sprite): s is ArrowSprite => isConnected(s) && !moving.has(s.id.toString());
+    // Each step starts from where the arrows were before the drag, as the store
+    // will, rather than from the step before.
+    const live = sprites.map((s) => (follows(s) ? s : liveSprite(s, nodeOf(s))));
+    for (const s of followTargets(live)) {
+      const node = follows(s) && nodeOf(s);
+      if (!node) continue;
+      placeArrowNode(node, s);
+      node.setAttr("arrowStyle", { ...node.getAttr("arrowStyle"), elbow: (s as ArrowSprite).elbow });
+    }
   };
 }
