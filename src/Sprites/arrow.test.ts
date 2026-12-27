@@ -93,6 +93,28 @@ test("an elbow's corners stay square to the canvas at any angle", () => {
   }
 });
 
+test("an elbow's middle stretch goes where its handle is, along the longer side", () => {
+  for (const [end, handle] of [
+    [{ x: 200, y: 80 }, { x: 150, y: 40 }],
+    [{ x: -60, y: 200 }, { x: -30, y: 40 }],
+  ]) {
+    const box = arrowFromPoints({ x: 0, y: 0 }, end);
+    const bow = bowTowards(box, handle, "elbow");
+    closePoint(arrowMiddle(box, bow, "elbow"), handle);
+  }
+});
+
+test("an elbow with its corner on the end still points the way it arrives", () => {
+  const box = arrowFromPoints({ x: 0, y: 0 }, { x: 200, y: 80 });
+  const { parts } = arrowDrawing({ path: "elbow", lean: 0.5, dash: "dashed", strokeWidth: 2, ...box });
+  // The head's two corners, back on the canvas: both above the end.
+  const rad = (box.rotation * Math.PI) / 180;
+  const [x1, y1, , , x2, y2] = parts[1].d.match(/-?[\d.]+/g)!.map(Number);
+  const canvasY = (x: number, y: number) => x * Math.sin(rad) + (y - 12) * Math.cos(rad);
+  close(canvasY(x1, y1), 80 - 9);
+  close(canvasY(x2, y2), 80 - 9);
+});
+
 test("a curve's bounds cover its bow", () => {
   const { bounds } = drawn({ path: "curved" });
   close(bounds.y, 12 - 120 * 0.225);
@@ -109,13 +131,13 @@ test("bending towards a point beside the middle brings the middle there, at any 
   for (const rotation of [0, 35, 90, 180, -120]) {
     const box = { position: { x: 50, y: 80 }, width: 200, rotation };
     for (const bow of [{ bend: 0.3, lean: 0 }, { bend: -0.5, lean: 0.4 }]) {
-      const back = bowTowards(box, arrowMiddle(box, bow));
+      const back = bowTowards(box, arrowMiddle(box, bow, "curved"), "curved");
       close(back.bend, bow.bend);
       close(back.lean, bow.lean);
     }
   }
   // Up is a positive bend for an arrow that points right, and it has a limit.
-  close(bowTowards({ position: { x: 0, y: 0 }, width: 100, rotation: 0 }, { x: 0, y: -900 }).bend, 1);
+  close(bowTowards({ position: { x: 0, y: 0 }, width: 100, rotation: 0 }, { x: 0, y: -900 }, "curved").bend, 1);
 });
 
 test("the line passes through the arrow's middle when it leans", () => {

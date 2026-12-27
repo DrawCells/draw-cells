@@ -35,7 +35,8 @@ export interface ArrowStyle {
   bend?: number;
   // How far a curved arrow's middle is from halfway between its ends, along
   // the way it points, as a fraction of its length: towards its end when
-  // positive.
+  // positive. An elbow's is measured along the side it leaves by: at half
+  // either way, one of its corners is at that end and it's an L.
   lean?: number;
 }
 
@@ -61,8 +62,13 @@ export const arrowDash = (s: ArrowStyle): ArrowDash => s.dash ?? "solid";
 export const DEFAULT_BEND = 0.225;
 // The furthest the middle goes, either way.
 export const MAX_BOW = 1;
-export const arrowBow = (s: ArrowStyle): ArrowBow =>
-  arrowPath(s) === "curved" ? { bend: s.bend ?? DEFAULT_BEND, lean: s.lean ?? 0 } : { bend: 0, lean: 0 };
+export const arrowBow = (s: ArrowStyle): ArrowBow => {
+  const path = arrowPath(s);
+  return {
+    bend: path === "curved" ? s.bend ?? DEFAULT_BEND : 0,
+    lean: path === "curved" || path === "elbow" ? s.lean ?? 0 : 0,
+  };
+};
 // Whether the arrow can be bent by its middle, which turns a straight one into
 // a curve.
 export const isBendable = (s: ArrowStyle): boolean => {
@@ -142,6 +148,10 @@ const fromEnd = ({ at, angle }: End, x: number, y: number): Position => ({
 
 const angleBetween = (a: Position, b: Position) => Math.atan2(b.y - a.y, b.x - a.x);
 
+// An elbow leaves along the longer side of the box between its ends, so that
+// by default neither end gets a stub.
+const leavesSideways = (dx: number, dy: number) => Math.abs(dx) >= Math.abs(dy);
+
 // The line of an arrow with caps, its two ends, and the points it reaches.
 interface Line {
   d: string;
@@ -186,14 +196,16 @@ function lineOf(path: ArrowPath, width: number, height: number, rotation: number
     const dx = width * cos;
     const dy = width * sin;
     const local = (x: number, y: number) => ({ x: x * cos + y * sin, y: mid - x * sin + y * cos });
-    // Leaves along the longer side, so neither end gets a stub.
-    const sideways = Math.abs(dx) >= Math.abs(dy);
-    const c1 = sideways ? local(dx / 2, 0) : local(0, dy / 2);
-    const c2 = sideways ? local(dx / 2, dy) : local(dx, dy / 2);
+    const sideways = leavesSideways(dx, dy);
+    const along = (sideways ? dx : dy) * (0.5 + lean);
+    const c1 = sideways ? local(along, 0) : local(0, along);
+    const c2 = sideways ? local(along, dy) : local(dx, along);
+    // With a corner on an end, the next stretch of the line says where it points.
+    const onEnd = (a: Position, b: Position) => Math.hypot(a.x - b.x, a.y - b.y) < 0.01;
     return {
       d: `M${pt(start)} L${pt(c1)} L${pt(c2)} L${pt(end)}`,
-      start: { at: start, angle: angleBetween(c1, start) },
-      end: { at: end, angle: angleBetween(c2, end) },
+      start: { at: start, angle: angleBetween(onEnd(c1, start) ? c2 : c1, start) },
+      end: { at: end, angle: angleBetween(onEnd(c2, end) ? c1 : c2, end) },
       reach: [start, c1, c2, end],
     };
   }
@@ -378,16 +390,40 @@ export function arrowEnds({ position, width, rotation }: Pick<Box, "position" | 
 
 type Placed = Pick<Box, "position" | "width" | "rotation">;
 
-// The middle of a straight or curved arrow's line on the canvas.
-export function arrowMiddle({ position, width, rotation }: Placed, { bend, lean }: ArrowBow): Position {
+// How far an arrow's end is from its start, along the canvas's axes.
+const spanOf = ({ width, rotation }: Placed): Position => turned({ x: width, y: 0 }, rotation);
+
+// Which way an elbow's middle stretch can be moved, or null when its ends are
+// too near level for it to have one that's `room` long.
+export function elbowSlide(placed: Placed, room: number): "x" | "y" | null {
+  const { x, y } = spanOf(placed);
+  if (Math.min(Math.abs(x), Math.abs(y)) < room) return null;
+  return leavesSideways(x, y) ? "x" : "y";
+}
+
+// The middle of a straight, curved or elbow arrow's line on the canvas.
+export function arrowMiddle(placed: Placed, { bend, lean }: ArrowBow, path: ArrowPath): Position {
+  const { position, width, rotation } = placed;
+  if (path === "elbow") {
+    const { x, y } = spanOf(placed);
+    return leavesSideways(x, y)
+      ? { x: position.x + x * lean, y: position.y }
+      : { x: position.x, y: position.y + y * lean };
+  }
   const offset = turned({ x: lean * width, y: -bend * width }, rotation);
   return { x: position.x + offset.x, y: position.y + offset.y };
 }
 
 // The bow that brings the arrow's middle to a canvas point, or as near as it gets.
-export function bowTowards({ position, width, rotation }: Placed, point: Position): ArrowBow {
+export function bowTowards(placed: Placed, point: Position, path: ArrowPath): ArrowBow {
+  const { position, width, rotation } = placed;
   const local = turned({ x: point.x - position.x, y: point.y - position.y }, -rotation);
   const limit = (v: number) => Math.min(MAX_BOW, Math.max(-MAX_BOW, v));
+  if (path === "elbow") {
+    const { x, y } = spanOf(placed);
+    const lean = leavesSideways(x, y) ? (point.x - position.x) / x : (point.y - position.y) / y;
+    return { bend: 0, lean: limit(lean) };
+  }
   return { bend: limit(-local.y / width), lean: limit(local.x / width) };
 }
 

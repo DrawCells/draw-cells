@@ -11,9 +11,11 @@ import {
   arrowEnds,
   arrowFromPoints,
   arrowMiddle,
+  arrowPath,
   ArrowStyle,
   ArrowTarget,
   bowTowards,
+  elbowSlide,
   isBendable,
   MIN_ARROW_LENGTH,
   targetAt,
@@ -29,6 +31,8 @@ type Side = "start" | "end";
 // Shorter than this on screen, the middle handle would crowd the ends and
 // leave nothing to drag the arrow by.
 const MIN_LENGTH_TO_BEND = 60;
+// The shortest middle stretch of an elbow, on screen, that gets a handle.
+const MIN_ELBOW = 16;
 
 // Turned to the nearest multiple of 45° around `from`.
 function inSteps(from: Position, to: Position): Position {
@@ -46,7 +50,8 @@ function inSteps(from: Position, to: Position): Position {
 // A straight or curved arrow also has a handle on its middle, which bends it
 // to either side and leans the curve towards either end. It snaps to halfway
 // between the ends, and near flat to a straight line, unless Alt/Option is
-// held.
+// held. An elbow's handle slides its middle stretch between the ends, and
+// snaps to halfway and to either end.
 export default function ArrowEnds({
   arrow,
   shapeRefs,
@@ -69,6 +74,9 @@ export default function ArrowEnds({
   const [over, setOver] = useState<Sprite | null>(null);
   const drag = useRef<{ target?: ArrowTarget; fixed: Position; at: Position } | null>(null);
 
+  const path = arrowPath(arrow);
+  const slide = path === "elbow" ? elbowSlide(arrow, MIN_ELBOW / scale) : null;
+  const hasMiddle = isBendable(arrow) || slide !== null;
   const middle = useRef<any>(null);
   // The bow being dragged to.
   const bending = useRef<ArrowBow | null>(null);
@@ -93,7 +101,7 @@ export default function ArrowEnds({
       placeMiddle();
     };
     const placeMiddle = () => {
-      middle.current?.position(arrowMiddle(placedNow(), bending.current ?? arrowBow(arrow)));
+      middle.current?.position(arrowMiddle(placedNow(), bending.current ?? arrowBow(arrow), path));
     };
     place();
     const events = ["x", "y", "width", "rotation"].map((a) => `${a}Change.arrowEnds`).join(" ");
@@ -186,22 +194,32 @@ export default function ArrowEnds({
 
   // Flat is a straight arrow, so the Path control says so too.
   const bentStyle = ({ bend, lean }: ArrowBow): Pick<ArrowStyle, "path" | "bend" | "lean"> =>
-    bend === 0 ? { path: "straight", bend: undefined, lean: undefined } : { path: "curved", bend, lean };
+    path === "elbow"
+      ? { path, lean }
+      : bend === 0
+        ? { path: "straight", bend: undefined, lean: undefined }
+        : { path: "curved", bend, lean };
 
   const moveMiddle = (e: any) => {
     const node = nodeOf();
     const handle = middle.current;
     if (!node || !handle) return;
     const placed = placedNow();
-    const bow = bowTowards(placed, { x: handle.x(), y: handle.y() });
-    const snap = (v: number) =>
-      !e.evt?.altKey && Math.abs(v) * placed.width <= ALIGN_DISTANCE / scale ? 0 : v;
-    bow.bend = snap(bow.bend);
-    // A straight line has nothing to lean.
-    bow.lean = bow.bend === 0 ? 0 : snap(bow.lean);
+    const bow = bowTowards(placed, { x: handle.x(), y: handle.y() }, path);
+    const snap = (v: number, length: number, stops = [0]) =>
+      e.evt?.altKey ? v : stops.find((stop) => Math.abs(v - stop) * length <= ALIGN_DISTANCE / scale) ?? v;
+    if (path === "elbow") {
+      const ends = arrowEnds(placed);
+      const length = Math.max(Math.abs(ends.end.x - ends.start.x), Math.abs(ends.end.y - ends.start.y));
+      bow.lean = snap(bow.lean, length, [0, -0.5, 0.5]);
+    } else {
+      bow.bend = snap(bow.bend, placed.width);
+      // A straight line has nothing to lean.
+      bow.lean = bow.bend === 0 ? 0 : snap(bow.lean, placed.width);
+    }
     bending.current = bow;
     node.setAttr("arrowStyle", { ...node.getAttr("arrowStyle"), ...bentStyle(bow) });
-    handle.position(arrowMiddle(placed, bow));
+    handle.position(arrowMiddle(placed, bow, path));
   };
 
   const endMiddle = () => {
@@ -233,7 +251,7 @@ export default function ArrowEnds({
           listening={false}
         />
       )}
-      {isBendable(arrow) && arrow.width * scale >= MIN_LENGTH_TO_BEND && (
+      {hasMiddle && arrow.width * scale >= MIN_LENGTH_TO_BEND && (
         <Circle
           ref={middle}
           radius={4 / scale}
@@ -242,7 +260,7 @@ export default function ArrowEnds({
           strokeWidth={1.5 / scale}
           hitStrokeWidth={8 / scale}
           draggable
-          onMouseEnter={() => onCursor("grab")}
+          onMouseEnter={() => onCursor(slide === "x" ? "ew-resize" : slide === "y" ? "ns-resize" : "grab")}
           onMouseLeave={() => onCursor("default")}
           onDragStart={() => nodeOf()?.setAttr("endDragged", true)}
           onDragMove={moveMiddle}
