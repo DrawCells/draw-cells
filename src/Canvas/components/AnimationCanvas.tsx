@@ -372,7 +372,9 @@ function AnimationCanvas() {
                     )}
                     {sprites?.map((s: Sprite) => {
                       const id = s.id.toString();
-                      editing.shapeRefs.current[s.id] = React.createRef();
+                      // Kept between renders: React can render without
+                      // applying the result, and a new ref would stay empty.
+                      editing.shapeRefs.current[s.id] ??= React.createRef();
                       return (
                         <CanvasSpriteNode
                           key={s.id}
