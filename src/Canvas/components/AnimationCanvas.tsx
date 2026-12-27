@@ -28,13 +28,14 @@ import { useContextMenu } from "../hooks/useContextMenu";
 import { useDragSelect } from "../hooks/useDragSelect";
 import { useFramePreview } from "../hooks/useFramePreview";
 import { useGridSettingsStorage } from "../hooks/useGridSettingsStorage";
-import { useGridSnapping } from "../hooks/useGridSnapping";
 import { useMissingThumbnails } from "../hooks/useMissingThumbnails";
 import { useOpenAssistantFromUrl } from "../hooks/useOpenAssistantFromUrl";
 import { usePanning } from "../hooks/usePanning";
 import { usePresentationLoader } from "../hooks/usePresentationLoader";
 import { useSidebarDrop } from "../hooks/useSidebarDrop";
+import { useSnapping } from "../hooks/useSnapping";
 import { useSpriteEditing } from "../hooks/useSpriteEditing";
+import AlignmentGuides from "./AlignmentGuides";
 import CanvasControls from "./CanvasControls";
 import CanvasSpriteNode from "./CanvasSpriteNode";
 import { color, cssVar } from "../../ui/tokens";
@@ -172,7 +173,7 @@ function AnimationCanvas() {
   // CANVAS BEHAVIOUR
   const viewport = useCanvasViewport({ scrollContainerRef, stageRef, isLoading });
   const editing = useSpriteEditing({ stageReady: viewport.stageReady });
-  const snapping = useGridSnapping(editing.trRef);
+  const snapping = useSnapping(editing.trRef, editing.shapeRefs);
   const dragSelect = useDragSelect({ stageRef, viewportRef });
   const contextMenu = useContextMenu(stageRef);
   const drop = useSidebarDrop(stageRef);
@@ -375,7 +376,10 @@ function AnimationCanvas() {
                           nodeRef={editing.shapeRefs.current[s.id]}
                           onSelect={editing.selectSprite}
                           onDragMove={snapping.onDragMove}
-                          onDragEnd={editing.onDragEnd}
+                          onDragEnd={(e, originalPos) => {
+                            snapping.clearGuides();
+                            editing.onDragEnd(e, originalPos);
+                          }}
                           onCursor={setCursor}
                         />
                       );
@@ -451,13 +455,18 @@ function AnimationCanvas() {
                           return newBox;
                         }}
                         anchorDragBoundFunc={snapping.snapAnchor}
-                        onTransformEnd={editing.onTransformEnd}
+                        onTransform={snapping.onTransform}
+                        onTransformEnd={(e) => {
+                          snapping.clearGuides();
+                          editing.onTransformEnd(e);
+                        }}
                         // The rotate handle hangs below the selection and
                         // leaves the space above to the object toolbar.
                         rotateAnchorAngle={180}
                         rotateAnchorOffset={ROTATE_ANCHOR_OFFSET}
                       />
                     )}
+                    <AlignmentGuides guidesRef={snapping.guidesRef} scale={scale} />
                   </Layer>
                 </Stage>
               </React.Suspense>
