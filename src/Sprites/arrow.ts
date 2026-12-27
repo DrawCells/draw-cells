@@ -90,10 +90,16 @@ function tint(hex: string): string {
   return `#${channels.map((c) => Math.round(255 - (255 - c) * 0.125).toString(16).padStart(2, "0")).join("")}`;
 }
 
-function dashPattern(dash: ArrowDash, width: number): number[] | undefined {
-  if (dash === "dashed") return [width * 2.5, width * 2.5];
-  if (dash === "dotted") return [0.1, width * 2.6];
-  return undefined;
+// How the line itself is stroked. Dots are heavier than a solid line of the
+// same width, or they'd be too faint to see: 3.5 across at the default of 2.
+function lineStroke(dash: ArrowDash, width: number): Pick<ArrowPart, "strokeWidth" | "dash"> {
+  if (dash === "dashed") return { strokeWidth: width, dash: [width * 2.5, width * 2.5] };
+  if (dash === "dotted") {
+    const dot = width * 1.5 + 0.5;
+    // Round line ends make a dot of each near-empty dash.
+    return { strokeWidth: dot, dash: [0.1, dot * 2] };
+  }
+  return { strokeWidth: width };
 }
 
 // An end of the line: where it is and which way it points (radians).
@@ -204,7 +210,7 @@ export function arrowDrawing(
   const { width, height } = s;
   const path = arrowPath(s);
   const w = arrowStrokeWidth(s);
-  const dash = dashPattern(arrowDash(s), w);
+  const stroke = lineStroke(arrowDash(s), w);
 
   if (path === "block") {
     const head = Math.min(width * 0.5, height * 0.8);
@@ -222,7 +228,7 @@ export function arrowDrawing(
     ];
     return {
       color,
-      parts: [{ d: `M${outline.map(pt).join(" L")} Z`, strokeWidth: w, dash, fill: tint(color) }],
+      parts: [{ d: `M${outline.map(pt).join(" L")} Z`, ...stroke, fill: tint(color) }],
       bounds: { x: 0, y: 0, width, height },
     };
   }
@@ -244,7 +250,7 @@ export function arrowDrawing(
     return {
       color,
       parts: [
-        { d: `M0 ${n(top)} L${n(width)} ${n(top)} M${n(width)} ${n(bottom)} L0 ${n(bottom)}`, strokeWidth: w, dash },
+        { d: `M0 ${n(top)} L${n(width)} ${n(top)} M${n(width)} ${n(bottom)} L0 ${n(bottom)}`, ...stroke },
         { d: `M${pt(barbs[0])} L${n(width)} ${n(top)} M${pt(barbs[1])} L0 ${n(bottom)}`, strokeWidth: w },
       ],
       bounds: boundsOf([{ x: 0, y: mid }, { x: width, y: mid }, ...barbs], w),
@@ -282,7 +288,7 @@ export function arrowDrawing(
     }
   }
 
-  const parts: ArrowPart[] = [{ d: line.d, strokeWidth: w, dash, square: classic }, ...heads];
+  const parts: ArrowPart[] = [{ d: line.d, ...stroke, square: classic && arrowDash(s) !== "dotted" }, ...heads];
   return {
     color,
     parts: joined(parts),

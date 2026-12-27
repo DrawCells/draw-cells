@@ -37,7 +37,7 @@ const CAPS: Option<ArrowCap>[] = [
 const DASHES: Option<ArrowDash>[] = [
   { value: "solid", label: "Solid", d: "M3 12h18" },
   { value: "dashed", label: "Dashed", d: "M3 12h18", dash: "4 3" },
-  { value: "dotted", label: "Dotted", d: "M3 12h18", dash: "0.1 4.5" },
+  { value: "dotted", label: "Dotted", d: "M3 12h18", dash: "0.1 5.9", strokeWidth: 3.5 },
 ];
 
 const PATHS: Option<ArrowPath>[] = [

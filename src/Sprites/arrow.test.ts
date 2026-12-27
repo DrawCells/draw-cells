@@ -62,6 +62,14 @@ test("each end has its own cap, and only the line is dashed", () => {
   assert.equal(dot.dash ?? bar.dash, undefined);
 });
 
+test("dots are heavier than the line's width, also on an arrow from before styles", () => {
+  const [line, head] = drawn({ dash: "dotted" }).parts;
+  assert.equal(line.strokeWidth, 3.5);
+  assert.equal(head.strokeWidth, 2);
+  // Square line ends would leave nothing of a dot.
+  assert.equal(drawn({ dash: "dotted", strokeWidth: undefined }).parts[0].square, false);
+});
+
 test("a solid line and its arrowheads are one stroke, so they don't overlap when see-through", () => {
   assert.equal(drawn({ startCap: "arrow" }).parts.length, 1);
 });
