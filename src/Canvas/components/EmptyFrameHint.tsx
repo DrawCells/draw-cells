@@ -1,9 +1,11 @@
 "use client";
 
 import { Box, ButtonBase } from "@mui/material";
-import { ReactNode, useEffect } from "react";
+import { ReactNode, Suspense, useEffect } from "react";
 import { useDragLayer } from "react-dnd";
 import { useDispatch, useSelector } from "react-redux";
+import FeatureGate from "../../FeatureFlags/FeatureGate";
+import { useFeatureFlag } from "../../FeatureFlags/FeatureFlagsProvider";
 import { frameHasContent, isNoBackground } from "../../Frames/background";
 import { useCurrentFrameBackground } from "../../Frames/useCurrentFrameBackground";
 import { openRightPanel } from "../../Sidebars/actions";
@@ -87,7 +89,11 @@ export default function EmptyFrameHint({ kind }: { kind: EmptyFrameKind }) {
       }}
     >
       {kind === "first-run" && <FirstRun />}
-      {kind === "new-presentation" && <NewPresentation />}
+      {kind === "new-presentation" && (
+        <Suspense fallback={null}>
+          <NewPresentation />
+        </Suspense>
+      )}
       {kind === "blank" && <Blank />}
     </Box>
   );
@@ -99,7 +105,7 @@ const TUBE_SRC = `/assets/cells/${encodeURIComponent("Laboratory materials")}/${
 )}`;
 
 // First run: a dashed drop zone that explains frames and points to the
-// library and the assistant, with a tube shown mid-drag onto it. While
+// library and (ai_agent) the assistant, with a tube shown mid-drag onto it. While
 // something from the left panel is really being dragged, the zone lights up
 // and the pretend drag goes.
 function FirstRun() {
@@ -163,9 +169,11 @@ function FirstRun() {
           Drag anything from the library on the left. Each frame is one step;
           objects that appear in two frames animate between them.
         </Box>
-        <Box sx={{ display: "flex", gap: "8px", mt: "6px" }}>
-          <DescribeButton>Describe it to the assistant</DescribeButton>
-        </Box>
+        <FeatureGate flag="ai_agent">
+          <Box sx={{ display: "flex", gap: "8px", mt: "6px" }}>
+            <DescribeButton>Describe it to the assistant</DescribeButton>
+          </Box>
+        </FeatureGate>
         <Box
           component="p"
           sx={{
@@ -251,8 +259,10 @@ function PretendDrag() {
   );
 }
 
-// A new presentation's empty first frame: ways to start, no teaching.
+// A new presentation's empty first frame: ways to start, no teaching. With
+// the ai_agent flag off, dragging is the only one.
 function NewPresentation() {
+  const isAiAgentEnabled = useFeatureFlag("ai_agent");
   return (
     <Box
       sx={{
@@ -262,9 +272,11 @@ function NewPresentation() {
         gap: "12px",
       }}
     >
-      <Box sx={{ display: "flex", gap: "8px" }}>
-        <DescribeButton>Describe it</DescribeButton>
-      </Box>
+      {isAiAgentEnabled && (
+        <Box sx={{ display: "flex", gap: "8px" }}>
+          <DescribeButton>Describe it</DescribeButton>
+        </Box>
+      )}
       <Box
         component="p"
         sx={{
@@ -273,7 +285,9 @@ function NewPresentation() {
           color: cssVar("faint"),
         }}
       >
-        or drag anything from the left panel
+        {isAiAgentEnabled
+          ? "or drag anything from the left panel"
+          : "Drag anything from the left panel"}
       </Box>
     </Box>
   );
@@ -314,7 +328,8 @@ function Blank() {
   );
 }
 
-// Opens the assistant, to describe the slide instead of building it.
+// Opens the assistant, to describe the slide instead of building it. Only
+// with the ai_agent flag.
 function DescribeButton({ children }: { children: ReactNode }) {
   const dispatch = useDispatch();
   const busy = useSelector((state: State) => state.sidebars.isAiBusy);
