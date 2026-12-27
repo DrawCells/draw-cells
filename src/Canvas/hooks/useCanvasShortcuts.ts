@@ -6,6 +6,7 @@ import {
   ungroupSpritesByIds,
 } from "../../Frames/actions";
 import { LeftPanelTab, openLeftPanel } from "../../Sidebars/actions";
+import { LIBRARY_SEARCH_ID } from "../../Sidebars/components/SpritesSection";
 import State from "../../stateInterface";
 import { setShowGrid } from "../actions";
 import { useDeleteSprites } from "../deleteSelection";
@@ -16,7 +17,8 @@ const TAB_SHORTCUTS: Record<string, LeftPanelTab> = {
   a: "arrows",
 };
 
-// Canvas keyboard shortcuts: T and A open the Text and Arrows tabs; ⌘' shows
+// Canvas keyboard shortcuts: / opens the library and puts the cursor in its
+// search box; T and A open the Text and Arrows tabs; ⌘' shows
 // or hides the grid, ⌘G groups the selection and ⌘⇧G ungroups it, ⌘D
 // duplicates it, Delete or Backspace removes it from the current frame and
 // with Shift from every frame (Ctrl on other platforms). Ignored while typing
@@ -41,6 +43,13 @@ export function useCanvasShortcuts() {
         e.target instanceof HTMLElement &&
         e.target.closest("[role='dialog'], [role='menu'], [role='listbox']")
       ) {
+        return;
+      }
+      if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !isAiBusy) {
+        e.preventDefault();
+        dispatch(openLeftPanel("library"));
+        // The library may only mount on this render.
+        requestAnimationFrame(() => document.getElementById(LIBRARY_SEARCH_ID)?.focus());
         return;
       }
       if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !isAiBusy) {

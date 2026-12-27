@@ -2,6 +2,7 @@ export const Actions = {
   TOGGLE_LEFT_PANEL: "TOGGLE_LEFT_PANEL",
   OPEN_LEFT_PANEL: "OPEN_LEFT_PANEL",
   TOGGLE_FRAMES: "TOGGLE_FRAMES",
+  SET_PANELS_OPEN: "SET_PANELS_OPEN",
   TOGGLE_RIGHT_PANEL: "TOGGLE_RIGHT_PANEL",
   OPEN_RIGHT_PANEL: "OPEN_RIGHT_PANEL",
   SET_SELECTION_TAB: "SET_SELECTION_TAB",
@@ -32,6 +33,13 @@ export const openLeftPanel = (tab: LeftPanelTab) => ({
 
 export const toggleFrames = () => ({
   type: Actions.TOGGLE_FRAMES,
+});
+
+// Focus mode: closes both side panels and the frames strip, or opens them
+// all again (each on the tab it last showed).
+export const setPanelsOpen = (open: boolean) => ({
+  type: Actions.SET_PANELS_OPEN,
+  payload: open,
 });
 
 // A right rail icon: opens the panel on that tab, or closes it when that tab

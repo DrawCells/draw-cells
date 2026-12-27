@@ -19,8 +19,22 @@ import {
   wheelZoom,
 } from "../viewport";
 
-// Space left around the canvas by Fit to screen, in screen pixels.
+// Space left around the canvas by Fit to screen, in screen pixels. More at
+// the top, for the properties bar and the frame's title above the canvas.
 const FIT_MARGIN = 48;
+const FIT_MARGIN_TOP = 104;
+// How far below the middle of the view a centred canvas sits, so it centres
+// in the space those margins leave.
+const CENTRE_OFFSET_Y = (FIT_MARGIN_TOP - FIT_MARGIN) / 2;
+
+// CSS variables, set on the scroll container, holding where the canvas's top
+// left corner is in the visible area. What's drawn beside the canvas in the
+// pinned layer (the workspace's dots, the frame's title) is placed with them,
+// so it moves in the same step as the stage. Content that scrolls natively
+// would run a frame ahead of the stage, which is only moved once the scroll
+// event arrives.
+export const CANVAS_X = "--canvas-x";
+export const CANVAS_Y = "--canvas-y";
 
 // Scrolling and zoom for the editor canvas.
 //
@@ -133,14 +147,16 @@ export function useCanvasViewport({
   const scrollRef = useRef({ left: 0, top: 0 });
   const positionStage = () => {
     const el = scrollContainerRef.current;
-    const stage = stageRef.current;
     const layout = layoutRef.current;
-    if (!el || !stage || !layout) return;
+    if (!el || !layout) return;
     scrollRef.current = { left: el.scrollLeft, top: el.scrollTop };
-    stage.position({
-      x: layout.padX - el.scrollLeft,
-      y: layout.padY - el.scrollTop,
-    });
+    const x = layout.padX - el.scrollLeft;
+    const y = layout.padY - el.scrollTop;
+    el.style.setProperty(CANVAS_X, `${x}px`);
+    el.style.setProperty(CANVAS_Y, `${y}px`);
+    const stage = stageRef.current;
+    if (!stage) return;
+    stage.position({ x, y });
     stage.batchDraw();
   };
 
@@ -170,12 +186,9 @@ export function useCanvasViewport({
         padX.before,
         viewSize.width,
       );
-      el.scrollTop = centredScroll(
-        canvasHeight,
-        scale,
-        padY.before,
-        viewSize.height,
-      );
+      el.scrollTop =
+        centredScroll(canvasHeight, scale, padY.before, viewSize.height) -
+        CENTRE_OFFSET_Y;
       pendingCentre.current = false;
       pendingAnchor.current = null;
     } else if (
@@ -223,7 +236,7 @@ export function useCanvasViewport({
           { width: canvasWidth, height: canvasHeight },
           {
             width: el.clientWidth - 2 * FIT_MARGIN,
-            height: el.clientHeight - 2 * FIT_MARGIN,
+            height: el.clientHeight - FIT_MARGIN_TOP - FIT_MARGIN,
           },
         ),
       ),

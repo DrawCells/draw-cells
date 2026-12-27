@@ -20,6 +20,9 @@ interface SpriteInfo {
 }
 
 const PAGE_SIZE = 20;
+
+// The search box's id, for the canvas's / shortcut to focus it.
+export const LIBRARY_SEARCH_ID = "library-search";
 // One page request at a time, even across a remount, so a page can't be
 // asked for twice and added twice.
 let pageInFlight = false;
@@ -176,7 +179,7 @@ export default function SpritesSection({ active }: { active: boolean }) {
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             autoComplete="off"
-            inputProps={{ "aria-label": "Search library" }}
+            inputProps={{ "aria-label": "Search library", id: LIBRARY_SEARCH_ID }}
             sx={{ flex: 1, font: `500 12px ${cssVar("font-sans")}`, color: cssVar("ink"), "& input": { p: 0 } }}
           />
         </Box>
